@@ -23,10 +23,19 @@
 
 #include <hip/hip_ext_ocp.h>
 #include <hip/hip_fp8.h>
+#include <hip/library_types.h>
 
 #include <hip/amd_detail/amd_hip_ocp_host.hpp>
 
 namespace mori {
+
+// Used only for MORI's kernel dispatch, never passed to a HIP library API.
+// Older DTK has FP4 conversion support but no FP4 hipDataType enumerator.
+#ifdef MORI_HAS_HIP_FP4_DTYPE
+inline constexpr hipDataType MORI_R_4F_E2M1 = HIP_R_4F_E2M1;
+#else
+inline constexpr hipDataType MORI_R_4F_E2M1 = static_cast<hipDataType>(1002);
+#endif
 
 #if defined(HIP_FP8_TYPE_FNUZ) && HIP_FP8_TYPE_FNUZ == 1
 #define MORI_FP8_TYPE_FNUZ_ENABLED
@@ -66,7 +75,8 @@ __device__ static mori_fp4_storage bfloat16_to_fp4_e2m1(const __hip_bfloat16 x) 
   u.ui32 =
       __builtin_amdgcn_cvt_scalef32_pk_fp4_bf16(u.ui32, __hip_bfloat162{x, 0}, 1.0f /* scale */, 0);
 #else
-  u.ui32 = fcbx::from_float<__amd_bf16_storage_t, fcbx::Encoding::E2M1, true>(x, 0 /* scale */);
+  u.ui32 = fcbx::from_float<__amd_bf16_storage_t, fcbx::Encoding::E2M1, true>(
+      static_cast<__amd_bf16_storage_t>(static_cast<float>(x)), 0 /* scale */);
 #endif
   return u.fp4[0];
 }
@@ -79,9 +89,11 @@ __device__ static mori_fp4x2_storage bfloat162_to_fp4x2_e2m1(const __hip_bfloat1
 #if defined(HIP_ENABLE_GFX950_OCP_BUILTINS) && HIP_ENABLE_GFX950_OCP_BUILTINS == 1
   u.ui32 = __builtin_amdgcn_cvt_scalef32_pk_fp4_bf16(u.ui32, x, 1.0f /* scale */, 0);
 #else
-  u.ui32 |= fcbx::from_float<__amd_bf16_storage_t, fcbx::Encoding::E2M1, true>(x.y, 0 /*scale*/);
+  u.ui32 |= fcbx::from_float<__amd_bf16_storage_t, fcbx::Encoding::E2M1, true>(
+      static_cast<__amd_bf16_storage_t>(static_cast<float>(x.y)), 0 /*scale*/);
   u.ui32 <<= 4;
-  u.ui32 |= fcbx::from_float<__amd_bf16_storage_t, fcbx::Encoding::E2M1, true>(x.x, 0 /*scale*/);
+  u.ui32 |= fcbx::from_float<__amd_bf16_storage_t, fcbx::Encoding::E2M1, true>(
+      static_cast<__amd_bf16_storage_t>(static_cast<float>(x.x)), 0 /*scale*/);
 #endif
   return u.fp4x2[0];
 }
@@ -171,9 +183,9 @@ struct mori_fp4x2_e2m1 {
     u.raw = __builtin_amdgcn_cvt_scalef32_pk_bf16_fp4(x, 1.0f /* scale */, 0);
 #else
     using namespace fcbx;
-    u.bf162 =
-        __amd_bf16x2_storage_t{to_float<__amd_bf16_storage_t, Encoding::E2M1, true>(x & 0xFu, 0),
-                               to_float<__amd_bf16_storage_t, Encoding::E2M1, true>(x >> 4, 0)};
+    u.bf162 = __hip_bfloat162(
+        static_cast<float>(to_float<__amd_bf16_storage_t, Encoding::E2M1, true>(x & 0xFu, 0)),
+        static_cast<float>(to_float<__amd_bf16_storage_t, Encoding::E2M1, true>(x >> 4, 0)));
 #endif
     return u.bf162;
   }

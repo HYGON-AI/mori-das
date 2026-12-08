@@ -20,6 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 #include "mori/application/transport/rdma/providers/ibverbs/ibverbs.hpp"
+#include "mori/application/transport/rdma/verbs_compat.hpp"
 
 #include "mori/application/utils/check.hpp"
 #include "mori/utils/mori_log.hpp"
@@ -53,7 +54,7 @@ RdmaEndpoint IBVerbsDeviceContext::CreateRdmaEndpoint(const RdmaEndpointConfig& 
   const ibv_port_attr* portAttr = GetRdmaDevice()->GetPortAttr(config.portId);
   assert(portAttr);
   if (portAttr->link_layer == IBV_LINK_LAYER_INFINIBAND) {
-    endpoint.handle.ib.lid = portAttr->lid;
+    endpoint.handle.ib.lid = VerbsLidToUint32(portAttr->lid);
   } else if (portAttr->link_layer == IBV_LINK_LAYER_ETHERNET) {
     GidSelectionResult gidSelection =
         AutoSelectGidIndex(context, config.portId, portAttr, config.gidIdx);
@@ -154,7 +155,7 @@ void IBVerbsDeviceContext::ConnectEndpoint(const RdmaEndpointHandle& local,
                 attr.ah_attr.grh.traffic_class);
 
   if (portAttr->link_layer == IBV_LINK_LAYER_INFINIBAND) {
-    attr.ah_attr.dlid = remote.ib.lid;
+    attr.ah_attr.dlid = Uint32ToVerbsLid(remote.ib.lid);
   } else if (portAttr->link_layer == IBV_LINK_LAYER_ETHERNET) {
     attr.ah_attr.is_global = 1;
     union ibv_gid dgid;

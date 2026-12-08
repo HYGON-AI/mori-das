@@ -9,6 +9,8 @@ else()
   add_library(mori_shmem init.cpp memory.cpp)
 endif()
 
+set_source_files_properties(init.cpp PROPERTIES LANGUAGE HIP)
+
 target_include_directories(mori_shmem PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_include_directories(mori_shmem PUBLIC ${CMAKE_SOURCE_DIR})
 target_link_libraries(
@@ -16,10 +18,9 @@ target_link_libraries(
   mori_application
   mori_logging
   MPI::MPI_CXX
-  ibverbs
+  mori_rdma_dependencies
   hip::host
-  hip::device
-  mlx5)
+  hip::device)
 
 # Use code object version 5 for compatibility with Triton
 target_compile_options(mori_shmem PUBLIC "-fgpu-rdc" "-mcode-object-version=5")

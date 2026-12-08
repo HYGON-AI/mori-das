@@ -187,12 +187,20 @@ SdmaQueue::SdmaQueue(int localDeviceId, int remoteDeviceId, hsa_agent_t& localAg
   // TODO needed here?
   memset(&queue_, 0, sizeof(HsaQueueResource));
 
+#ifdef MORI_HAS_SDMA_ENGINE_QUEUE
   CHECK_HSAKMT_SUCCESS(hsaKmtCreateQueueExt(localNodeId, HSA_QUEUE_SDMA_BY_ENG_ID,
                                             DEFAULT_QUEUE_PERCENTAGE, DEFAULT_PRIORITY, engineId,
                                             queueBuffer_, SDMA_QUEUE_SIZE, nullptr, &queue_),
                        fmt::format("hsaKmtCreateQueueExt failed: localDevice={}, remoteDevice={}, "
                                    "localNodeId={}, engineId={}",
                                    localDeviceId, remoteDeviceId, localNodeId, engineId));
+#else
+  // Older DTK/HYHAL selects the SDMA engine in the runtime rather than by ID.
+  CHECK_HSAKMT_SUCCESS(hsaKmtCreateQueue(localNodeId, HSA_QUEUE_SDMA,
+                                      DEFAULT_QUEUE_PERCENTAGE, DEFAULT_PRIORITY,
+                                      queueBuffer_, SDMA_QUEUE_SIZE, nullptr, &queue_),
+                      "hsaKmtCreateQueue failed");
+#endif
 
   // Populate Device Handle
   // TODO uncached

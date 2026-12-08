@@ -15,8 +15,7 @@ target_include_directories(
 target_link_libraries(
   mori_io
   mori_application
-  ibverbs
-  mlx5
+  mori_rdma_dependencies
   hip::host
   hip::device
   mori_logging)

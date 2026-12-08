@@ -438,7 +438,9 @@ __device__ inline void ConvertCombineInputDevice(ConvertCombineInputArgs& args) 
 
     // Each thread processes one vector position
     for (int vecIdx = thdId; vecIdx < hiddenVecs; vecIdx += blockDim.x) {
-      float accum[kElemsPerVec] = {0.0f};
+      // A packed FP4 element contains two values, as in core::WarpAccum.
+      using AccumType = std::conditional_t<std::is_same_v<T, mori_fp4x2_e2m1>, float2, float>;
+      AccumType accum[kElemsPerVec] = {};
 
       // Accumulate contributions from all valid experts
 #pragma unroll
@@ -449,7 +451,7 @@ __device__ inline void ConvertCombineInputDevice(ConvertCombineInputArgs& args) 
           const T* srcElems = reinterpret_cast<const T*>(&srcVec);
 #pragma unroll
           for (int e = 0; e < kElemsPerVec; ++e) {
-            accum[e] += static_cast<float>(srcElems[e]) * weights[k];
+            accum[e] += static_cast<AccumType>(srcElems[e]) * weights[k];
           }
         }
       }

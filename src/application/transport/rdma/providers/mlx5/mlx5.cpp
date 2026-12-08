@@ -20,6 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 #include "mori/application/transport/rdma/providers/mlx5/mlx5.hpp"
+#include "mori/application/transport/rdma/verbs_compat.hpp"
 
 #include <hip/hip_runtime.h>
 #include <infiniband/mlx5dv.h>
@@ -516,7 +517,7 @@ RdmaEndpoint Mlx5DeviceContext::CreateRdmaEndpoint(const RdmaEndpointConfig& con
     auto it = mapPtr->find(config.portId);
     if (it != mapPtr->end() && it->second) {
       ibv_port_attr* port_attr = it->second.get();
-      endpoint.handle.ib.lid = port_attr->lid;
+      endpoint.handle.ib.lid = VerbsLidToUint32(port_attr->lid);
     } else {
       assert(false && "Port attribute not found for given port ID");
     }

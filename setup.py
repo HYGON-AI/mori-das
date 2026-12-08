@@ -23,6 +23,7 @@ import os
 import subprocess
 from pathlib import Path
 import shutil
+import sys
 
 from setuptools import Extension, find_packages, setup
 from setuptools.command.build import build as _build
@@ -35,33 +36,33 @@ def _get_torch_cmake_prefix_path() -> str:
     return torch.utils.cmake_prefix_path
 
 
-_supported_arch_list = ["gfx942", "gfx950"]
+_supported_arch_list = ["gfx936", "gfx938", "gfx946"]
 
 
 def _get_gpu_archs() -> str:
-    archs = os.environ.get("PYTORCH_ROCM_ARCH", None)
+    archs = next(
+        (os.environ[name] for name in ("MORI_GPU_ARCHS", "GPU_ARCHS", "PYTORCH_ROCM_ARCH")
+         if os.environ.get(name, "").strip()),
+        None,
+    )
+    explicit_archs = archs is not None
     if not archs:
         import torch
 
         archs = torch._C._cuda_getArchFlags()
 
-    gpu_archs = os.environ.get("GPU_ARCHS", None)
-    if gpu_archs:
-        archs = gpu_archs
-
-    mori_gpu_archs = os.environ.get("MORI_GPU_ARCHS", None)
-    if mori_gpu_archs:
-        archs = mori_gpu_archs
-
-    arch_list = archs.replace(" ", ";").split(";")
-
-    # filter out supported architectures
-    valid_arch_list = list(set(_supported_arch_list) & set(arch_list))
-    if len(valid_arch_list) == 0:
+    arch_list = list(dict.fromkeys((archs or "").replace(";", " ").split()))
+    if not explicit_archs:
+        # Torch reports its compiled-in targets, which may include GPUs MORI
+        # does not support. Only explicit user requests must reject a subset.
+        arch_list = [arch for arch in arch_list if arch in _supported_arch_list]
+    unsupported = [arch for arch in arch_list if arch not in _supported_arch_list]
+    if not arch_list or unsupported:
         raise ValueError(
-            f"no supported archs found, supported {_supported_arch_list}, got {arch_list}"
+            f"invalid GPU architectures {arch_list}; supported: {_supported_arch_list}. "
+            "Set MORI_GPU_ARCHS explicitly to select the build target."
         )
-    return ";".join(valid_arch_list)
+    return ";".join(arch_list)
 
 
 class CMakeBuild(build_ext):
@@ -92,6 +93,10 @@ class CMakeBuild(build_ext):
         enable_debug_printf = os.environ.get("ENABLE_DEBUG_PRINTF", "OFF")
         enable_standard_moe_adapt = os.environ.get("ENABLE_STANDARD_MOE_ADAPT", "OFF")
         gpu_archs = _get_gpu_archs()
+        prefix_paths = [
+            _get_torch_cmake_prefix_path(),
+            *os.environ.get("CMAKE_PREFIX_PATH", "").replace(os.pathsep, ";").split(";"),
+        ]
         subprocess.check_call(
             [
                 "cmake",
@@ -104,16 +109,20 @@ class CMakeBuild(build_ext):
                 f"-DENABLE_DEBUG_PRINTF={enable_debug_printf}",
                 f"-DENABLE_STANDARD_MOE_ADAPT={enable_standard_moe_adapt}",
                 f"-DGPU_TARGETS={gpu_archs}",
+                f"-DCMAKE_HIP_ARCHITECTURES={gpu_archs}",
+                f"-DPYTHON_EXECUTABLE={sys.executable}",
                 f"-DENABLE_PROFILER={enable_profiler}",
                 "-B",
                 str(build_dir),
                 "-S",
                 str(root_dir),
-                f"-DCMAKE_PREFIX_PATH={_get_torch_cmake_prefix_path()}",
+                f"-DCMAKE_PREFIX_PATH={';'.join(p for p in prefix_paths if p)}",
             ]
         )
         subprocess.check_call(
-            ["cmake", "--build", ".", "-j", f"{os.cpu_count()}"], cwd=str(build_dir)
+            ["cmake", "--build", ".", "-j",
+             os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL", str(os.cpu_count() or 1))],
+            cwd=str(build_dir),
         )
 
         files_to_copy = [

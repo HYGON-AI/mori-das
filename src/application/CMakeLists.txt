@@ -1,13 +1,19 @@
 find_package(MPI REQUIRED)
 find_package(hsa-runtime64 REQUIRED)
 find_package(hsakmt REQUIRED)
+include(CheckCXXSourceCompiles)
+set(CMAKE_REQUIRED_LIBRARIES hsakmt::hsakmt)
+check_cxx_source_compiles("#include <hsakmt/hsakmt.h>
+int main() { return static_cast<int>(HSA_QUEUE_SDMA_BY_ENG_ID); }"
+  MORI_HAS_SDMA_ENGINE_QUEUE)
+unset(CMAKE_REQUIRED_LIBRARIES)
 #find_library(IONIC_LIBRARY 
 #  NAMES ionic 
 #  HINTS /lib/x86_64-linux-gnu
 #  REQUIRED
 #)
 execute_process(
-  COMMAND python -c "import torch; print(torch.utils.cmake_prefix_path)"
+  COMMAND ${PYTHON_EXECUTABLE} -c "import torch; print(torch.utils.cmake_prefix_path)"
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
   OUTPUT_VARIABLE TORCH_DIR
   OUTPUT_STRIP_TRAILING_WHITESPACE)
@@ -42,17 +48,20 @@ add_library(
 
 target_include_directories(mori_application PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_include_directories(mori_application PUBLIC ${CMAKE_SOURCE_DIR})
+if(MORI_HAS_SDMA_ENGINE_QUEUE)
+  target_compile_definitions(mori_application PRIVATE MORI_HAS_SDMA_ENGINE_QUEUE=1)
+endif()
 target_link_libraries(
   mori_application
   MPI::MPI_CXX
-  ibverbs
+  mori_rdma_dependencies
   hip::host
   hip::device
-  mlx5
   rocm_smi64
   pci
   mori_logging
-  hsa-runtime64
+  hsa-runtime64::hsa-runtime64
+  ${CMAKE_DL_LIBS}
   hsakmt::hsakmt)
 #  ${IONIC_LIBRARY})
 

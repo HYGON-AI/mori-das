@@ -25,6 +25,7 @@
 #include <hip/hip_fp8.h>
 #include <hip/library_types.h>
 #include <torch/torch.h>
+#include "mori/utils/data_types.hpp"
 
 namespace mori {
 
@@ -62,7 +63,7 @@ inline hipDataType ScalarTypeToHipDataType(at::ScalarType scalarType) {
     case at::kFloat8_e4m3fnuz:
       return HIP_R_8F_E4M3_FNUZ;
     case at::kFloat4_e2m1fn_x2:
-      return HIP_R_4F_E2M1;
+      return MORI_R_4F_E2M1;
     default:
       throw std::runtime_error("Unsupported scalar type");
   }
