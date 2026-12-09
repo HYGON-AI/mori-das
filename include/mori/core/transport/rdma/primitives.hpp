@@ -94,6 +94,7 @@ struct WorkQueueHandle {
   bool color;
   uint64_t sq_dbval{0};
   uint64_t rq_dbval{0};
+  uint32_t* gpuHdpReg{nullptr};
 };
 
 struct CompletionQueueHandle {

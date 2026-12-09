@@ -124,6 +124,7 @@ inline __device__ void DispatchIntraNode(EpDispatchCombineArgs<T>& args) {
   if (laneId < config.gpuPerNode) {
     int destPe = myNode * config.gpuPerNode + laneId;
     int counter = atomicAdd(args.destPeTokenCounter + destPe, localPeTokenCounter);
+    asm volatile("" : : "v"(counter) : "memory");
   }
 }
 
@@ -519,6 +520,7 @@ inline __device__ void DispatchInterNodeLLRecv(EpDispatchCombineArgs<T>& args) {
   if (laneId < config.gpuPerNode) {
     int destPe = myNode * config.gpuPerNode + laneId;
     int counter = atomicAdd(args.destPeTokenCounter + destPe, localPeTokenCounter);
+    asm volatile("" : : "v"(counter) : "memory");
   }
 }
 
@@ -970,8 +972,10 @@ __forceinline__ __device__ void CombineInterNodeLLTyped(EpDispatchCombineArgs<T>
   int rdmaWarpNum = args.rdmaBlockNum * warpNum;
   for (int n = 0; n < (nNodes - 1); n++) {
     int node = (myNode + n + 1) % nNodes;
-    uint64_t nodeCount = nodeRecvTokenNum[node];
-    if (nodeCount > 0) nodeCount -= 1;
+    uint64_t nodeCount = 0;
+    while ((nodeCount = core::AtomicLoadRelaxedSystem(&nodeRecvTokenNum[node])) == 0) {
+    }
+    nodeCount -= 1;
     if (nodeCount == 0) continue;
 
     // int warpsPerToken = (rdmaWarpNum + nodeCount - 1) / nodeCount;
@@ -1059,9 +1063,13 @@ __forceinline__ __device__ void CombineInterNodeLLTyped(EpDispatchCombineArgs<T>
   barrierFlag = __shfl(barrierFlag, 0);
 
   if ((finishedWarp + 1) == (args.rdmaBlockNum * warpNum)) {
+    if ((laneId < nNodes) && (laneId != myNode)) {
+      while (core::AtomicLoadRelaxedSystem(nodeRecvTokenNum + laneId) == 0) {
+      }
+    }
     if (laneId < nNodes) {
       core::AtomicStoreSeqCstSystem(
-          args.nodeRecvTokenNumMemObj->template GetAs<uint64_t*>() + laneId, uint64_t{0});
+          nodeRecvTokenNum + laneId, uint64_t{0});
     }
     if ((laneId < nNodes) &&
         (laneId != myNode)) {  // avoid setting myNode, it will be set in intra node branch
