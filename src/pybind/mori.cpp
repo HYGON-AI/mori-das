@@ -41,6 +41,7 @@
 #include "mori/shmem/shmem.hpp"
 #include "mori/utils/data_types.hpp"
 #include "mori/utils/hip_helper.hpp"
+#include "src/pybind/chunked_sync_bindings.hpp"
 #include "src/pybind/torch_utils.hpp"
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -157,10 +158,18 @@ std::tuple<torch::Tensor, std::optional<torch::Tensor>> LaunchCombine(
 
 #ifdef ENABLE_STANDARD_MOE_ADAPT
 // Standard MoE 3D output: packedRecvX/Count/SrcInfo/LayoutRange
-std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor> LaunchDispatchForStandardMoE(
+pybind11::tuple LaunchDispatchForStandardMoE(
     mori::moe::EpDispatchCombineHandle& handle, int kernelType, const torch::Tensor& input,
     const std::optional<torch::Tensor>& weights, const std::optional<torch::Tensor>& scales,
     const torch::Tensor& topkIds, int blockNum = -1, int rdmaBlockNum = -1, int warpPerBlock = -1) {
+#if defined(MORI_ENABLE_SHCA) || defined(MORI_ENABLE_MLX5)
+  if (mori::moe::IsInterNodeV1LLChunkedSync(
+          static_cast<mori::moe::KernelType>(kernelType))) {
+    return mori::pybind::LaunchChunkedSyncDispatch(
+        handle, input, weights, scales, topkIds, blockNum, rdmaBlockNum,
+        warpPerBlock);
+  }
+#endif
   TORCH_CHECK(input.is_contiguous(), "dispatch_standard_moe input must be contiguous");
   TORCH_CHECK(topkIds.is_contiguous(), "dispatch_standard_moe topkIds must be contiguous");
   const int hiddenDim = static_cast<int>(input.size(1));
@@ -214,7 +223,8 @@ std::tuple<torch::Tensor, torch::Tensor, torch::Tensor, torch::Tensor> LaunchDis
 
   // handle.ClearStandardMoeOutputBuffers();
 
-  return {packedRecvX, packedRecvCount, packedRecvSrcInfo, packedRecvLayoutRange};
+  return pybind11::make_tuple(packedRecvX, packedRecvCount, packedRecvSrcInfo,
+                              packedRecvLayoutRange);
 }
 
 // Standard MoE combine: takes expert output in packed format and combines back
@@ -223,6 +233,14 @@ std::tuple<torch::Tensor, std::optional<torch::Tensor>> LaunchCombineForStandard
     const torch::Tensor& expertOutput,  // [numLocalExperts, maxTokensPerExpert, hidden]
     const std::optional<torch::Tensor>& weights, const torch::Tensor& topkIds, int blockNum = -1,
     int rdmaBlockNum = -1, int warpPerBlock = -1) {
+#if defined(MORI_ENABLE_SHCA) || defined(MORI_ENABLE_MLX5)
+  if (mori::moe::IsInterNodeV1LLChunkedSync(
+          static_cast<mori::moe::KernelType>(kernelType))) {
+    return mori::pybind::LaunchChunkedSyncCombine(
+        handle, expertOutput, weights, topkIds, blockNum, rdmaBlockNum,
+        warpPerBlock);
+  }
+#endif
   TORCH_CHECK(expertOutput.is_contiguous(), "combine_standard_moe expertOutput must be contiguous");
   TORCH_CHECK(topkIds.is_contiguous(), "combine_standard_moe topkIds must be contiguous");
   const int hiddenDim = static_cast<int>(expertOutput.size(2));
@@ -370,6 +388,8 @@ void LaunchReset(mori::moe::EpDispatchCombineHandle& handle) {
 }
 
 torch::Tensor GetDispatchSrcTokenId(mori::moe::EpDispatchCombineHandle& handle) {
+  TORCH_CHECK(!mori::moe::IsInterNodeV1LLChunkedSync(handle.config.kernelType),
+              "ChunkedSync does not expose legacy maps or token-major buffers");
   auto options = torch::TensorOptions()
                      .dtype(mori::GetTorchDataType<mori::moe::index_t>())
                      .device(torch::kCUDA);
@@ -380,6 +400,8 @@ torch::Tensor GetDispatchSrcTokenId(mori::moe::EpDispatchCombineHandle& handle) 
 }
 
 torch::Tensor GetDispatchSenderTokenIdxMap(mori::moe::EpDispatchCombineHandle& handle) {
+  TORCH_CHECK(!mori::moe::IsInterNodeV1LLChunkedSync(handle.config.kernelType),
+              "ChunkedSync does not expose legacy maps or token-major buffers");
   auto options = torch::TensorOptions()
                      .dtype(mori::GetTorchDataType<mori::moe::index_t>())
                      .device(torch::kCUDA);
@@ -389,6 +411,8 @@ torch::Tensor GetDispatchSenderTokenIdxMap(mori::moe::EpDispatchCombineHandle& h
 }
 
 torch::Tensor GetDispatchReceiverTokenIdxMap(mori::moe::EpDispatchCombineHandle& handle) {
+  TORCH_CHECK(!mori::moe::IsInterNodeV1LLChunkedSync(handle.config.kernelType),
+              "ChunkedSync does not expose legacy maps or token-major buffers");
   auto options = torch::TensorOptions()
                      .dtype(mori::GetTorchDataType<mori::moe::index_t>())
                      .device(torch::kCUDA);
@@ -399,6 +423,12 @@ torch::Tensor GetDispatchReceiverTokenIdxMap(mori::moe::EpDispatchCombineHandle&
 
 torch::Tensor GetRegisteredCombineInputBuffer(mori::moe::EpDispatchCombineHandle& handle,
                                               at::ScalarType scalarType, int hiddenDim = -1) {
+#if defined(ENABLE_STANDARD_MOE_ADAPT) && \
+    (defined(MORI_ENABLE_SHCA) || defined(MORI_ENABLE_MLX5))
+  if (mori::moe::IsInterNodeV1LLChunkedSync(handle.config.kernelType)) {
+    return mori::pybind::GetChunkedSyncCombineInput(handle, scalarType, hiddenDim);
+  }
+#endif
   const int actualHiddenDim =
       (hiddenDim > 0) ? hiddenDim : static_cast<int>(handle.config.hiddenDim);
   TORCH_CHECK(actualHiddenDim > 0, "registered combine input hidden dim must be > 0");
@@ -597,17 +627,26 @@ void RegisterMoriOps(py::module_& m) {
       .value("InterNodeV1", mori::moe::KernelType::InterNodeV1)
       .value("InterNodeV1LL", mori::moe::KernelType::InterNodeV1LL)
       .value("AsyncLL", mori::moe::KernelType::AsyncLL)
+      .value("InterNodeV1LLChunkedSync", mori::moe::KernelType::InterNodeV1LLChunkedSync)
       .export_values();
   pybind11::enum_<mori::moe::QuantType>(m, "EpDispatchCombineQuantType")
       .value("None_", mori::moe::QuantType::None)
       .value("Fp8DirectCast", mori::moe::QuantType::Fp8DirectCast)
+      .export_values();
+  pybind11::enum_<mori::moe::DispatchQuantType>(m, "EpDispatchCombineDispatchQuantType")
+      .value("None_", mori::moe::DispatchQuantType::None)
+      .value("Int8", mori::moe::DispatchQuantType::Int8)
+      .value("Fp8E4M3", mori::moe::DispatchQuantType::Fp8E4M3)
+      .value("Fp8Ue8M0", mori::moe::DispatchQuantType::Fp8Ue8M0)
+      .value("Fp8E5M2", mori::moe::DispatchQuantType::Fp8E5M2)
       .export_values();
 
   mori::pybind::RegisterAllProfilerSlots(m);
 
   pybind11::class_<mori::moe::EpDispatchCombineConfig>(m, "EpDispatchCombineConfig")
       .def(pybind11::init<int, int, int, int, int, int, int, int, int, int, int, bool,
-                          mori::moe::KernelType, int, int, int, mori::moe::QuantType>(),
+                          mori::moe::KernelType, int, int, int, mori::moe::QuantType,
+                          mori::moe::DispatchQuantType, int, bool>(),
            py::arg("rank") = 0, py::arg("world_size") = 0, py::arg("hidden_dim") = 0,
            py::arg("scale_dim") = 0, py::arg("scale_type_size") = 0,
            py::arg("max_token_type_size") = 0, py::arg("max_num_inp_token_per_rank") = 0,
@@ -616,7 +655,9 @@ void RegisterMoriOps(py::module_& m) {
            py::arg("use_external_inp_buf") = true,
            py::arg("kernel_type") = mori::moe::KernelType::IntraNode, py::arg("gpu_per_node") = 8,
            py::arg("rdma_block_num") = 0, py::arg("num_qp_per_pe") = 1,
-           py::arg("quant_type") = mori::moe::QuantType::None)
+           py::arg("quant_type") = mori::moe::QuantType::None,
+           py::arg("dispatch_quant_type") = mori::moe::DispatchQuantType::None,
+           py::arg("chunk_size") = 32, py::arg("combine_zero_copy") = false)
       .def_readwrite("rank", &mori::moe::EpDispatchCombineConfig::rank)
       .def_readwrite("world_size", &mori::moe::EpDispatchCombineConfig::worldSize)
       .def_readwrite("hidden_dim", &mori::moe::EpDispatchCombineConfig::hiddenDim)
@@ -634,7 +675,11 @@ void RegisterMoriOps(py::module_& m) {
       .def_readwrite("gpu_per_node", &mori::moe::EpDispatchCombineConfig::gpuPerNode)
       .def_readwrite("rdma_block_num", &mori::moe::EpDispatchCombineConfig::rdmaBlockNum)
       .def_readwrite("num_qp_per_pe", &mori::moe::EpDispatchCombineConfig::numQpPerPe)
-      .def_readwrite("quant_type", &mori::moe::EpDispatchCombineConfig::quantType);
+      .def_readwrite("quant_type", &mori::moe::EpDispatchCombineConfig::quantType)
+      .def_readwrite("dispatch_quant_type",
+                     &mori::moe::EpDispatchCombineConfig::dispatchQuantType)
+      .def_readwrite("chunk_size", &mori::moe::EpDispatchCombineConfig::chunkSize)
+      .def_readwrite("combine_zero_copy", &mori::moe::EpDispatchCombineConfig::combineZeroCopy);
 
   m.attr("topk_idx_t") = py::reinterpret_borrow<py::object>(
       (PyObject*)torch::getTHPDtype(c10::CppTypeToScalarType<mori::moe::index_t>::value));

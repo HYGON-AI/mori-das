@@ -31,6 +31,10 @@ message(STATUS "Python libraries: ${PYTHON_LIBRARIES}")
 
 add_library(mori_pybinds SHARED mori.cpp pybind.cpp)
 
+if(USE_ROCM AND ENABLE_STANDARD_MOE_ADAPT AND (USE_MLX5 OR USE_SHCA))
+  target_sources(mori_pybinds PRIVATE chunked_sync_bindings.cpp)
+endif()
+
 if(ENABLE_PROFILER)
   target_sources(mori_pybinds PRIVATE ${PROFILER_OUTPUT_PYBIND})
   add_dependencies(mori_pybinds generate_profiler_bindings)

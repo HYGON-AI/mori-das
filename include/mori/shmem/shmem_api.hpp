@@ -94,6 +94,11 @@ void* ShmemMallocAlign(size_t alignment, size_t size);
 void* ShmemExtMallocWithFlags(size_t size, unsigned int flags);
 void ShmemFree(void*);
 
+// Allocate cached HIP memory and register it as a standalone symmetric memory object.
+// Unlike ShmemMalloc, this API bypasses the configured symmetric heap mode.
+application::SymmMemObjPtr ShmemHipMallocMemObj(size_t size);
+void ShmemHipFreeMemObj(void* localPtr);
+
 // Note: temporary API for testing
 application::SymmMemObjPtr ShmemQueryMemObjPtr(void*);
 

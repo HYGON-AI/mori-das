@@ -241,6 +241,32 @@ void ShmemFree(void* localPtr) {
   }
 }
 
+application::SymmMemObjPtr ShmemHipMallocMemObj(size_t size) {
+  ShmemStates* states = ShmemStatesSingleton::GetInstance();
+  states->CheckStatusValid();
+
+  if (size == 0) {
+    return application::SymmMemObjPtr{nullptr, nullptr};
+  }
+
+  application::SymmMemObjPtr obj = states->memoryStates->symmMemMgr->Malloc(size);
+  if (!obj.IsValid()) {
+    MORI_SHMEM_ERROR("Failed to allocate {} bytes with hipMalloc-backed SymmMemObj", size);
+  }
+  return obj;
+}
+
+void ShmemHipFreeMemObj(void* localPtr) {
+  ShmemStates* states = ShmemStatesSingleton::GetInstance();
+  states->CheckStatusValid();
+
+  if (localPtr == nullptr) {
+    return;
+  }
+
+  states->memoryStates->symmMemMgr->Free(localPtr);
+}
+
 /* ---------------------------------------------------------------------------------------------- */
 /*                                    Memory Query and Management APIs                           */
 /* ---------------------------------------------------------------------------------------------- */

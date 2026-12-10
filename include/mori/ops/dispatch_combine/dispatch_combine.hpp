@@ -32,13 +32,25 @@
 #include "mori/application/application.hpp"
 #include "mori/core/profiler/constants.hpp"
 #include "mori/core/profiler/kernel_profiler.hpp"
+#include "mori/ops/dispatch_combine/chunked_sync.hpp"
 #include "mori/utils/data_types.hpp"
 
 namespace mori {
 namespace moe {
 
-enum KernelType { IntraNode = 0, InterNode = 1, InterNodeV1 = 2, InterNodeV1LL = 3, AsyncLL = 4 };
+enum KernelType {
+  IntraNode = 0,
+  InterNode = 1,
+  InterNodeV1 = 2,
+  InterNodeV1LL = 3,
+  AsyncLL = 4,
+  InterNodeV1LLChunkedSync = 7,
+};
 enum class QuantType { None = 0, Fp8DirectCast = 1 };
+
+inline bool IsInterNodeV1LLChunkedSync(KernelType type) {
+  return type == KernelType::InterNodeV1LLChunkedSync;
+}
 
 inline const char* HipDataTypeToString(hipDataType dtype) {
   switch (dtype) {
@@ -95,6 +107,9 @@ struct EpDispatchCombineConfig {
   int rdmaBlockNum{1};
   int numQpPerPe{1};
   QuantType quantType{QuantType::None};
+  DispatchQuantType dispatchQuantType{DispatchQuantType::None};
+  int chunkSize{32};
+  bool combineZeroCopy{false};
 
   inline __host__ __device__ int MaxNumTokensToSendPerRank() const { return maxNumInpTokenPerRank; }
 
@@ -139,21 +154,9 @@ class EpDispatchCombineHandle {
 
 #ifdef ENABLE_STANDARD_MOE_ADAPT
   void SetStandardMoeOutputBuffers(void* packedRecvX, int* packedRecvCount, int* packedRecvSrcInfo,
-                                   int64_t* packedRecvLayoutRange) {
-    enableStandardMoeOutput = true;
-    standardPackedRecvX = packedRecvX;
-    // standardPackedRecvCount = packedRecvCount;
-    standardPackedRecvSrcInfo = packedRecvSrcInfo;
-    standardPackedRecvLayoutRange = packedRecvLayoutRange;
-  }
+                                   int64_t* packedRecvLayoutRange);
 
-  void ClearStandardMoeOutputBuffers() {
-    enableStandardMoeOutput = false;
-    standardPackedRecvX = nullptr;
-    // standardPackedRecvCount = nullptr;
-    standardPackedRecvSrcInfo = nullptr;
-    standardPackedRecvLayoutRange = nullptr;
-  }
+  void ClearStandardMoeOutputBuffers();
 #endif
 
   // When blockNum and warpPerBlock <= 0, kernel will use default values in config
@@ -196,6 +199,14 @@ class EpDispatchCombineHandle {
   index_t GetCurRankNumToken() const { return curRankNumToken; }
 
  private:
+  void ValidateChunkedSyncConfig() const;
+  void InitializeChunkedSyncBuffers();
+  void FinalizeChunkedSyncBuffers();
+  void LaunchChunkedSyncDispatch(int blockNum, int rdmaBlockNum, int warpPerBlock,
+                                 hipStream_t stream, int hiddenDim);
+  void LaunchChunkedSyncCombine(int blockNum, int rdmaBlockNum, int warpPerBlock,
+                                hipStream_t stream, int hiddenDim);
+
   void InitializeShmemBuf();
   void FinalizeShmemBuf();
 
@@ -215,10 +226,14 @@ class EpDispatchCombineHandle {
 
   index_t multiProcessorCount{0};
   index_t maxThreads{0};
+  index_t chunkedSyncCuCount{0};
 
  public:
   // Config
   EpDispatchCombineConfig config;
+  ChunkedSyncImplementation chunkedSyncImplementation{
+      ChunkedSyncImplementation::SingleChunk};
+  ChunkedSyncCombineMode chunkedSyncCombineMode{ChunkedSyncCombineMode::L2Flush};
   // Routed expert indices for tokens
   index_t* tokenIndices{nullptr};
 
@@ -269,9 +284,18 @@ class EpDispatchCombineHandle {
   // Standard MoE output buffers (set per-dispatch when enabled).
   bool enableStandardMoeOutput{false};
   void* standardPackedRecvX{nullptr};
+  void* standardPackedRecvScales{nullptr};
   int* standardPackedRecvCount{nullptr};
   int* standardPackedRecvSrcInfo{nullptr};
   int64_t* standardPackedRecvLayoutRange{nullptr};
+  void* standardCombineInputX{nullptr};
+  mori::application::SymmMemObjPtr standardPackedRecvXMemObj;
+  mori::application::SymmMemObjPtr standardPackedRecvScalesMemObj;
+  mori::application::SymmMemObjPtr standardPackedRecvCountMemObj;
+  mori::application::SymmMemObjPtr standardPackedRecvSrcInfoMemObj;
+  mori::application::SymmMemObjPtr standardCombineInputXMemObj;
+  mori::application::SymmMemObjPtr standardCombineUncachedInputXMemObj;
+  mori::application::SymmMemObjPtr standardDispatchSyncMemObj;
 #endif
 
   // Map staging buffer index to dispatch input token index, saved at dispatch init phase and used

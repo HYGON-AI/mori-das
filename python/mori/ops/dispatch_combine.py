@@ -36,9 +36,24 @@ class EpDispatchCombineQuantType(mori_cpp.EpDispatchCombineQuantType):
         return self.name
 
 
+class EpDispatchCombineDispatchQuantType(
+    mori_cpp.EpDispatchCombineDispatchQuantType
+):
+    def __str__(self):
+        return self.name
+
+
 _QUANT_TYPE_MAP = {
     "none": EpDispatchCombineQuantType.None_,
     "fp8_direct_cast": EpDispatchCombineQuantType.Fp8DirectCast,
+}
+
+_DISPATCH_QUANT_TYPE_MAP = {
+    "none": EpDispatchCombineDispatchQuantType.None_,
+    "int8": EpDispatchCombineDispatchQuantType.Int8,
+    "fp8_e4m3": EpDispatchCombineDispatchQuantType.Fp8E4M3,
+    "fp8_ue8m0": EpDispatchCombineDispatchQuantType.Fp8Ue8M0,
+    "fp8_e5m2": EpDispatchCombineDispatchQuantType.Fp8E5M2,
 }
 
 
@@ -51,6 +66,19 @@ def _normalize_quant_type(quant_type):
             return _QUANT_TYPE_MAP[key]
     raise ValueError(
         f"invalid quant_type '{quant_type}', expected one of {list(_QUANT_TYPE_MAP.keys())}"
+    )
+
+
+def _normalize_dispatch_quant_type(quant_type):
+    if isinstance(quant_type, EpDispatchCombineDispatchQuantType):
+        return quant_type
+    if isinstance(quant_type, str):
+        key = quant_type.strip().lower()
+        if key in _DISPATCH_QUANT_TYPE_MAP:
+            return _DISPATCH_QUANT_TYPE_MAP[key]
+    raise ValueError(
+        f"invalid dispatch_quant_type '{quant_type}', expected one of "
+        f"{list(_DISPATCH_QUANT_TYPE_MAP.keys())}"
     )
 
 
@@ -74,6 +102,9 @@ class EpDispatchCombineConfig:
     rdma_block_num: int = 0
     num_qp_per_pe: int = 1
     quant_type: str = "none"
+    dispatch_quant_type: str = "none"
+    chunk_size: int = 32
+    combine_zero_copy: bool = False
 
 
 def _cpp_dispatch_combine_factory(entity_name, allow_missing=False):
@@ -117,6 +148,11 @@ class EpDispatchCombineOp:
             rdma_block_num=config.rdma_block_num,
             num_qp_per_pe=config.num_qp_per_pe,
             quant_type=_normalize_quant_type(config.quant_type),
+            dispatch_quant_type=_normalize_dispatch_quant_type(
+                config.dispatch_quant_type
+            ),
+            chunk_size=config.chunk_size,
+            combine_zero_copy=config.combine_zero_copy,
         )
 
         self._handle = handle_class(cpp_config)
@@ -171,6 +207,15 @@ class EpDispatchCombineOp:
                     self.auto_rdma_block_num,
                     self.auto_warp_per_block,
                 ) = (256, 128, 8)
+            elif (
+                self.config.kernel_type.value
+                == EpDispatchCombineKernelType.InterNodeV1LLChunkedSync.value
+            ):
+                (
+                    self.auto_block_num,
+                    self.auto_rdma_block_num,
+                    self.auto_warp_per_block,
+                ) = (32, 16, 8)
             else:
                 (
                     self.auto_block_num,
@@ -188,12 +233,33 @@ class EpDispatchCombineOp:
                 f"invalid MORI_EP_LAUNCH_CONFIG_MODE, must be ['MANUAL', 'AUTO'], got '{self.launch_config_mode}'"
             )
 
+    def get_launch_config(
+        self,
+        is_dispatch: bool,
+        block_num: int,
+        rdma_block_num: int,
+        warp_per_block: int,
+    ):
+        """Resolve explicit launch values against the optional AUTO profile."""
+        del is_dispatch  # Profiles are currently shared by Dispatch and Combine.
+        return (
+            self.auto_block_num if self.auto_block_num else block_num,
+            self.auto_rdma_block_num if self.auto_rdma_block_num else rdma_block_num,
+            self.auto_warp_per_block if self.auto_warp_per_block else warp_per_block,
+        )
+
     def get_registered_combine_input_buffer(
         self, dtype: torch.dtype, hidden_dim: int = -1
     ):
         return self._get_registered_combine_input_buffer(
             self._handle, dtype, hidden_dim
         )
+
+    def get_standard_moe_combine_input_buffer(
+        self, dtype: torch.dtype, hidden_dim: int = -1
+    ):
+        """Return the handle-owned Standard MoE combine input buffer."""
+        return self.get_registered_combine_input_buffer(dtype, hidden_dim)
 
     def dispatch(
         self,
@@ -410,6 +476,12 @@ class EpDispatchCombineOp:
             rdma_block_num,
             warp_per_block,
         )
+        if (
+            self.config.kernel_type.value
+            == EpDispatchCombineKernelType.InterNodeV1LLChunkedSync.value
+            and isinstance(output, tuple)
+        ):
+            output = output[0]
         if call_reset:
             self._reset_func(self._handle)
         return output

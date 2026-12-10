@@ -27,11 +27,15 @@
 #include <hip/hip_runtime_api.h>
 
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <stdexcept>
 
 #include "mori/core/core.hpp"
 #include "mori/shmem/shmem.hpp"
 #include "mori/utils/hip_helper.hpp"
 #include "mori/utils/mori_log.hpp"
+#include "src/ops/dispatch_combine/chunked_sync_internal.hpp"
 #include "src/ops/dispatch_combine/convert.hpp"
 #include "src/ops/dispatch_combine/internode.hpp"
 #include "src/ops/dispatch_combine/internode_v1.hpp"
@@ -57,11 +61,61 @@ EpDispatchCombineHandle::EpDispatchCombineHandle(EpDispatchCombineConfig config_
     MORI_OPS_INFO("numQpPerPe %d larger than shmem numQpPerPe %d, set to %d", config.numQpPerPe,
                   shmemNumQpPerPe, shmemNumQpPerPe);
   }
+  if (IsInterNodeV1LLChunkedSync(config.kernelType)) {
+#if defined(ENABLE_STANDARD_MOE_ADAPT) && \
+    (defined(MORI_ENABLE_SHCA) || defined(MORI_ENABLE_MLX5))
+    const bool quantized = config.dispatchQuantType != DispatchQuantType::None;
+    if (quantized) {
+      const char* implementation = std::getenv("MORI_CHUNKED_SYNC_IMPL");
+      if (implementation == nullptr || std::strcmp(implementation, "0") == 0)
+        chunkedSyncImplementation = ChunkedSyncImplementation::SingleChunk;
+      else if (std::strcmp(implementation, "1") == 0)
+        chunkedSyncImplementation =
+            ChunkedSyncImplementation::SingleChunkDispatchOverlap;
+      else if (std::strcmp(implementation, "2") == 0)
+        chunkedSyncImplementation = ChunkedSyncImplementation::MultiChunk;
+      else
+        throw std::invalid_argument("MORI_CHUNKED_SYNC_IMPL must be 0, 1, or 2");
+
+      const char* combineMode = std::getenv("MORI_CHUNKED_SYNC_COMBINE_MODE");
+      if (combineMode == nullptr || std::strcmp(combineMode, "l2_flush") == 0)
+        chunkedSyncCombineMode = ChunkedSyncCombineMode::L2Flush;
+      else if (std::strcmp(combineMode, "copy_to_uncached") == 0)
+        chunkedSyncCombineMode = ChunkedSyncCombineMode::CopyToUncached;
+      else if (std::strcmp(combineMode, "uncached") == 0)
+        chunkedSyncCombineMode = ChunkedSyncCombineMode::Uncached;
+      else
+        throw std::invalid_argument(
+            "MORI_CHUNKED_SYNC_COMBINE_MODE must be l2_flush, copy_to_uncached, or uncached");
+      config.combineZeroCopy =
+          chunkedSyncCombineMode == ChunkedSyncCombineMode::Uncached;
+    }
+    ValidateChunkedSyncConfig();
+    if (quantized) {
+      InitializeChunkedSyncBuffers();
+      chunkedSyncCuCount = GetCurDeviceMultiProcessorCount();
+      this->multiProcessorCount = GetCurDeviceMultiProcessorCount();
+      this->maxThreads = std::min(GetCurDeviceMaxThreads(), 1024);
+      return;
+    }
+#else
+    throw std::invalid_argument(
+        "ChunkedSync requires ENABLE_STANDARD_MOE_ADAPT and an RDMA backend");
+#endif
+  }
   this->enableSDMA = (getenv("MORI_ENABLE_SDMA") != nullptr);
   InitializeShmemBuf();
   InitializeTokenNumSignalBuf();
   InitializeOrderMapBuf();
   InitializeBarrier();
+
+#if defined(ENABLE_STANDARD_MOE_ADAPT) && \
+    (defined(MORI_ENABLE_SHCA) || defined(MORI_ENABLE_MLX5))
+  if (IsInterNodeV1LLChunkedSync(config.kernelType)) {
+    InitializeChunkedSyncBuffers();
+    chunkedSyncCuCount = GetCurDeviceMultiProcessorCount();
+  }
+#endif
 
   this->multiProcessorCount = GetCurDeviceMultiProcessorCount();
   this->maxThreads = std::min(GetCurDeviceMaxThreads(), 1024);
@@ -70,11 +124,63 @@ EpDispatchCombineHandle::EpDispatchCombineHandle(EpDispatchCombineConfig config_
 }
 
 EpDispatchCombineHandle::~EpDispatchCombineHandle() {
+#if defined(ENABLE_STANDARD_MOE_ADAPT) && \
+    (defined(MORI_ENABLE_SHCA) || defined(MORI_ENABLE_MLX5))
+  if (IsInterNodeV1LLChunkedSync(config.kernelType)) {
+    FinalizeChunkedSyncBuffers();
+    if (config.dispatchQuantType != DispatchQuantType::None) return;
+  }
+#endif
   FinalizeShmemBuf();
   FinalizeTokenNumSignalBuf();
   FinalizeOrderMapBuf();
   FinalizeBarrier();
 }
+
+#ifdef ENABLE_STANDARD_MOE_ADAPT
+void EpDispatchCombineHandle::SetStandardMoeOutputBuffers(
+    void* packedRecvX, int* packedRecvCount, int* packedRecvSrcInfo,
+    int64_t* packedRecvLayoutRange) {
+  enableStandardMoeOutput = true;
+  standardPackedRecvX = packedRecvX != nullptr
+                            ? packedRecvX
+                            : (standardPackedRecvXMemObj.IsValid()
+                                   ? standardPackedRecvXMemObj->localPtr
+                                   : nullptr);
+  standardPackedRecvCount = packedRecvCount != nullptr
+                                ? packedRecvCount
+                                : (standardPackedRecvCountMemObj.IsValid()
+                                       ? static_cast<int*>(standardPackedRecvCountMemObj->localPtr)
+                                       : nullptr);
+  standardPackedRecvSrcInfo =
+      packedRecvSrcInfo != nullptr
+          ? packedRecvSrcInfo
+          : (standardPackedRecvSrcInfoMemObj.IsValid()
+                 ? static_cast<int*>(standardPackedRecvSrcInfoMemObj->localPtr)
+                 : nullptr);
+  standardPackedRecvLayoutRange = packedRecvLayoutRange;
+}
+
+void EpDispatchCombineHandle::ClearStandardMoeOutputBuffers() {
+  enableStandardMoeOutput = false;
+  standardPackedRecvX = standardPackedRecvXMemObj.IsValid()
+                            ? standardPackedRecvXMemObj->localPtr
+                            : nullptr;
+  standardPackedRecvCount = standardPackedRecvCountMemObj.IsValid()
+                                ? static_cast<int*>(standardPackedRecvCountMemObj->localPtr)
+                                : nullptr;
+  standardPackedRecvSrcInfo = standardPackedRecvSrcInfoMemObj.IsValid()
+                                  ? static_cast<int*>(standardPackedRecvSrcInfoMemObj->localPtr)
+                                  : nullptr;
+  standardPackedRecvScales = standardPackedRecvScalesMemObj.IsValid()
+                                 ? standardPackedRecvScalesMemObj->localPtr
+                                 : nullptr;
+  standardCombineInputX = standardCombineInputXMemObj.IsValid()
+                              ? standardCombineInputXMemObj->localPtr
+                              : nullptr;
+  standardPackedRecvLayoutRange = nullptr;
+}
+#endif
 
 mori::application::SymmMemObjPtr ShmemMallocAndReturnMemObjPtr(size_t size, unsigned int flags) {
   void* buf = ShmemExtMallocWithFlags(size, flags);
@@ -226,8 +332,12 @@ void EpDispatchCombineHandle::InitializeOrderMapBuf() {
   HIP_RUNTIME_CHECK(hipMemset(dispTokToEpSlotMap, 0, mapSize));
 
   // Allocate standard MoE output buffers
-  HIP_RUNTIME_CHECK(hipMalloc(&standardPackedRecvCount, config.numExpertPerRank * sizeof(int)));
-  HIP_RUNTIME_CHECK(hipMemset(standardPackedRecvCount, 0, config.numExpertPerRank * sizeof(int)));
+  if (!IsInterNodeV1LLChunkedSync(config.kernelType)) {
+    HIP_RUNTIME_CHECK(hipMalloc(&standardPackedRecvCount,
+                               config.numExpertPerRank * sizeof(int)));
+    HIP_RUNTIME_CHECK(hipMemset(standardPackedRecvCount, 0,
+                               config.numExpertPerRank * sizeof(int)));
+  }
 #endif
 }
 
@@ -556,6 +666,16 @@ void EpDispatchCombineHandle::LaunchCombineRecv(KernelType kernelType, int block
 void EpDispatchCombineHandle::LaunchDispatchForStandardMoE(KernelType kernelType, int blockNum,
                                                            int rdmaBlockNum, int warpPerBlock,
                                                            hipStream_t stream, int hiddenDim) {
+  if (IsInterNodeV1LLChunkedSync(kernelType)) {
+#if defined(MORI_ENABLE_SHCA) || defined(MORI_ENABLE_MLX5)
+    if (kernelType != config.kernelType)
+      throw std::invalid_argument("ChunkedSync runtime kernel must match handle configuration");
+    LaunchChunkedSyncDispatch(blockNum, rdmaBlockNum, warpPerBlock, stream, hiddenDim);
+    return;
+#else
+    throw std::invalid_argument("ChunkedSync requires an RDMA backend");
+#endif
+  }
   const int actualHiddenDim = (hiddenDim > 0) ? hiddenDim : config.hiddenDim;
   assert(actualHiddenDim > 0 && actualHiddenDim <= config.hiddenDim);
   this->curHiddenDim = actualHiddenDim;
@@ -593,6 +713,16 @@ void EpDispatchCombineHandle::LaunchDispatchForStandardMoE(KernelType kernelType
 void EpDispatchCombineHandle::LaunchCombineForStandardMoE(KernelType kernelType, int blockNum,
                                                           int rdmaBlockNum, int warpPerBlock,
                                                           hipStream_t stream, int hiddenDim) {
+  if (IsInterNodeV1LLChunkedSync(kernelType)) {
+#if defined(MORI_ENABLE_SHCA) || defined(MORI_ENABLE_MLX5)
+    if (kernelType != config.kernelType)
+      throw std::invalid_argument("ChunkedSync runtime kernel must match handle configuration");
+    LaunchChunkedSyncCombine(blockNum, rdmaBlockNum, warpPerBlock, stream, hiddenDim);
+    return;
+#else
+    throw std::invalid_argument("ChunkedSync requires an RDMA backend");
+#endif
+  }
   const int actualHiddenDim = (hiddenDim > 0) ? hiddenDim : config.hiddenDim;
   assert(actualHiddenDim > 0 && actualHiddenDim <= config.hiddenDim);
   this->curHiddenDim = actualHiddenDim;
