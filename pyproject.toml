@@ -16,7 +16,7 @@ write_to_template = "__version__ = '{version}'\n"
 fallback_version = "0.1.0"
 
 [project]
-name = "amd_mori"
+name = "hcu_mori"
 dynamic = ["version"]
 description = "Modular RDMA Interface — GPU communication library for P2P, RDMA/IBGDA, and SDMA"
 readme = "README.md"
@@ -28,7 +28,7 @@ dependencies = []
 # FlyDSL device bindings (mori.cco.device.flydsl) are optional — only needed to
 # author/run cco GDA/LSA kernels from FlyDSL. Left unpinned so mori integrates
 # with whatever FlyDSL the host environment already provides. Install with:
-#   pip install amd_mori[flydsl]
+#   pip install hcu_mori[flydsl]
 flydsl = ["flydsl"]
 
 [project.urls]

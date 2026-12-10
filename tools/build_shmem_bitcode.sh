@@ -131,6 +131,11 @@ HIPCC="${ROCM_PATH}/bin/hipcc"
 LLVM_LINK="${ROCM_PATH}/lib/llvm/bin/llvm-link"
 OPT="${ROCM_PATH}/lib/llvm/bin/opt"
 
+# DTK installs LLVM under llvm/bin and names its optimizer gcvm-opt.
+[ -x "$LLVM_LINK" ] || LLVM_LINK="${ROCM_PATH}/llvm/bin/llvm-link"
+[ -x "$OPT" ] || OPT="${ROCM_PATH}/llvm/bin/opt"
+[ -x "$OPT" ] || OPT="${ROCM_PATH}/llvm/bin/gcvm-opt"
+
 WRAPPER_SRC="${MORI_DIR}/src/shmem/shmem_device_api_wrapper.cpp"
 if [ ! -f "$WRAPPER_SRC" ]; then
     echo "Error: Source file not found: $WRAPPER_SRC"

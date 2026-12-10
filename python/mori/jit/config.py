@@ -28,7 +28,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-_SUPPORTED_ARCHS = ["gfx942", "gfx950", "gfx1250"]
+_SUPPORTED_ARCHS = ["gfx942", "gfx950", "gfx1250", "gfx938", "gfx936"]
 
 
 @dataclass(frozen=True)
@@ -109,7 +109,10 @@ def _find_tool(rocm_path: str, name: str) -> str:
     candidates = [
         os.path.join(rocm_path, "lib", "llvm", "bin", name),
         os.path.join(rocm_path, "bin", name),
+        os.path.join(rocm_path, "llvm", "bin", name),
     ]
+    if name == "opt":
+        candidates.append(os.path.join(rocm_path, "llvm", "bin", "gcvm-opt"))
     for p in candidates:
         if os.path.isfile(p):
             return p

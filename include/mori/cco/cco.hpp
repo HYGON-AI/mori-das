@@ -111,7 +111,14 @@ struct ccoSdmaQueueDeviceHandle;  // ccoSdmaContext / ccoComm member (pointer)
 namespace impl {
 __device__ inline unsigned threadIdxX() { return __builtin_amdgcn_workitem_id_x(); }
 __device__ inline unsigned blockDimX() { return __builtin_amdgcn_workgroup_size_x(); }
-__device__ inline int warpSize() { return __builtin_amdgcn_wavefrontsize(); }
+__device__ inline int warpSize() {
+#if __has_builtin(__builtin_amdgcn_wavefrontsize)
+  return __builtin_amdgcn_wavefrontsize();
+#else
+  // DTK clang exposes the wave width as a predefined macro instead.
+  return __AMDGCN_WAVEFRONT_SIZE;
+#endif
+}
 
 #define CCO_GLOBAL_SPACE __attribute__((address_space(1)))
 // Implicit cast to global memory space.

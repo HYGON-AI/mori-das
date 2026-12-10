@@ -89,6 +89,11 @@ HIPCC="${ROCM_PATH}/bin/hipcc"
 LLVM_LINK="${ROCM_PATH}/lib/llvm/bin/llvm-link"
 OPT="${ROCM_PATH}/lib/llvm/bin/opt"
 
+# DTK installs LLVM under llvm/bin and names its optimizer gcvm-opt.
+[ -x "$LLVM_LINK" ] || LLVM_LINK="${ROCM_PATH}/llvm/bin/llvm-link"
+[ -x "$OPT" ] || OPT="${ROCM_PATH}/llvm/bin/opt"
+[ -x "$OPT" ] || OPT="${ROCM_PATH}/llvm/bin/gcvm-opt"
+
 WRAPPER_SRC="${MORI_DIR}/src/cco/device/cco_device_wrapper.cpp"
 [ -f "$WRAPPER_SRC" ] || { echo "Error: not found: $WRAPPER_SRC"; exit 1; }
 
@@ -113,7 +118,7 @@ $OPT "$TEMP_DIR/wrapper.ll" -o "$TEMP_DIR/libmori_cco_device.bc"
 
 echo "[cco] Verifying symbols ..."
 $OPT -S "$TEMP_DIR/libmori_cco_device.bc" -o "$TEMP_DIR/verify.ll"
-for sym in cco_gda_put cco_gda_signal cco_gda_wait_signal cco_devcomm_rank; do
+for sym in cco_gda_put__it__none cco_gda_signal__thread__inc cco_gda_wait_signal__thread cco_devcomm_rank; do
     if grep -q "@${sym}\b" "$TEMP_DIR/verify.ll"; then
         echo "[cco] ✓ ${sym}"
     else
