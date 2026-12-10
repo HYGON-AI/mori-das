@@ -28,7 +28,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-_SUPPORTED_ARCHS = ["gfx942", "gfx950", "gfx1250", "gfx938", "gfx936"]
+_AMD_SUPPORTED_ARCHS = ["gfx942", "gfx950", "gfx1250"]
+_DTK_SUPPORTED_ARCHS = ["gfx936", "gfx938"]
 
 
 @dataclass(frozen=True)
@@ -38,9 +39,42 @@ class BuildConfig:
     hipcc: str
     llvm_link: str
     opt: str
+    use_dtk: bool
 
 
 _cached_config: BuildConfig | None = None
+_cached_rocm_path: str | None = None
+
+
+def _sdk_detector_path() -> Path:
+    here = Path(__file__).resolve().parent
+    source_helper = here.parents[2] / "tools" / "detect_hip_sdk.sh"
+    if source_helper.is_file():
+        return source_helper
+    packaged_helper = here.parent / "_jit-sources" / "tools" / "detect_hip_sdk.sh"
+    if packaged_helper.is_file():
+        return packaged_helper
+    raise FileNotFoundError("Mori HIP SDK detector is missing")
+
+
+def detect_hip_sdk_kind(rocm_path: str) -> str:
+    """Classify the selected HIP SDK using the shared build-time detector."""
+    helper = _sdk_detector_path()
+    try:
+        return subprocess.check_output(
+            ["bash", str(helper), rocm_path],
+            text=True,
+            stderr=subprocess.PIPE,
+        ).strip()
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.strip() or f"detector exited with status {exc.returncode}"
+        raise RuntimeError(f"HIP SDK detection failed: {detail}") from exc
+
+
+def supported_archs(rocm_path: str) -> list[str]:
+    if detect_hip_sdk_kind(rocm_path) == "dtk":
+        return list(_DTK_SUPPORTED_ARCHS)
+    return list(_AMD_SUPPORTED_ARCHS)
 
 
 def detect_gpu_arch(rocm_path: str = "/opt/rocm") -> str:
@@ -48,9 +82,27 @@ def detect_gpu_arch(rocm_path: str = "/opt/rocm") -> str:
 
     Raises RuntimeError if detection fails and no env override is set.
     """
+    sdk_kind = detect_hip_sdk_kind(rocm_path)
+    supported = _DTK_SUPPORTED_ARCHS if sdk_kind == "dtk" else _AMD_SUPPORTED_ARCHS
+
     env_arch = os.environ.get("MORI_GPU_ARCHS")
     if env_arch:
-        for arch in _SUPPORTED_ARCHS:
+        if sdk_kind == "dtk":
+            requested = [
+                item.split(":", 1)[0]
+                for item in env_arch.replace(" ", ";").split(";")
+                if item
+            ]
+            invalid = [item for item in requested if item not in supported]
+            if invalid:
+                raise RuntimeError(
+                    f"MORI_GPU_ARCHS={env_arch!r} contains targets not supported "
+                    f"by the DTK/HCU adaptation: {invalid}; supported "
+                    f"architectures: {list(supported)}"
+                )
+            if requested:
+                return requested[0]
+        for arch in supported:
             if arch in env_arch:
                 return arch
 
@@ -62,7 +114,7 @@ def detect_gpu_arch(rocm_path: str = "/opt/rocm") -> str:
             )
             for line in out.strip().split("\n"):
                 line = line.strip()
-                if line in _SUPPORTED_ARCHS:
+                if line in supported:
                     return line
         except subprocess.CalledProcessError:
             pass
@@ -72,7 +124,7 @@ def detect_gpu_arch(rocm_path: str = "/opt/rocm") -> str:
             ["rocminfo"], text=True, stderr=subprocess.DEVNULL
         )
         for line in out.split("\n"):
-            for arch in _SUPPORTED_ARCHS:
+            for arch in supported:
                 if arch in line:
                     return arch
     except (subprocess.CalledProcessError, FileNotFoundError):
@@ -80,13 +132,13 @@ def detect_gpu_arch(rocm_path: str = "/opt/rocm") -> str:
 
     env_amdgpu = os.environ.get("AMDGPU_TARGETS")
     if env_amdgpu:
-        for arch in _SUPPORTED_ARCHS:
+        for arch in supported:
             if arch in env_amdgpu:
                 return arch
 
     raise RuntimeError(
         f"Cannot detect GPU architecture. "
-        f"Set MORI_GPU_ARCHS to one of {_SUPPORTED_ARCHS}"
+        f"Set MORI_GPU_ARCHS to one of {list(supported)}"
     )
 
 
@@ -104,15 +156,16 @@ def detect_wave_size() -> int:
         return 64
 
 
-def _find_tool(rocm_path: str, name: str) -> str:
+def _find_tool(rocm_path: str, name: str, *, use_dtk: bool = False) -> str:
     """Locate a ROCm LLVM tool, raising FileNotFoundError if missing."""
     candidates = [
         os.path.join(rocm_path, "lib", "llvm", "bin", name),
         os.path.join(rocm_path, "bin", name),
-        os.path.join(rocm_path, "llvm", "bin", name),
     ]
-    if name == "opt":
-        candidates.append(os.path.join(rocm_path, "llvm", "bin", "gcvm-opt"))
+    if use_dtk:
+        candidates.append(os.path.join(rocm_path, "llvm", "bin", name))
+        if name == "opt":
+            candidates.append(os.path.join(rocm_path, "llvm", "bin", "gcvm-opt"))
     for p in candidates:
         if os.path.isfile(p):
             return p
@@ -289,11 +342,14 @@ def is_debuginfo_enabled() -> bool:
 
 def detect_build_config() -> BuildConfig:
     """Auto-detect the full build config (cached after first call)."""
-    global _cached_config
-    if _cached_config is not None:
-        return _cached_config
+    global _cached_config, _cached_rocm_path
 
     rocm_path = os.environ.get("ROCM_PATH", "/opt/rocm")
+    resolved_rocm_path = os.path.realpath(rocm_path)
+    if _cached_config is not None and _cached_rocm_path == resolved_rocm_path:
+        return _cached_config
+
+    use_dtk = detect_hip_sdk_kind(rocm_path) == "dtk"
     arch = detect_gpu_arch(rocm_path)
     hipcc = os.path.join(rocm_path, "bin", "hipcc")
     if not os.path.isfile(hipcc):
@@ -303,9 +359,11 @@ def detect_build_config() -> BuildConfig:
         arch=arch,
         rocm_path=rocm_path,
         hipcc=hipcc,
-        llvm_link=_find_tool(rocm_path, "llvm-link"),
-        opt=_find_tool(rocm_path, "opt"),
+        llvm_link=_find_tool(rocm_path, "llvm-link", use_dtk=use_dtk),
+        opt=_find_tool(rocm_path, "opt", use_dtk=use_dtk),
+        use_dtk=use_dtk,
     )
+    _cached_rocm_path = resolved_rocm_path
     return _cached_config
 
 

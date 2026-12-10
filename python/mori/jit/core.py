@@ -118,6 +118,7 @@ def _hipcc_device_bc(
         "-O2",
         "-D__HIP_PLATFORM_AMD__",
         "-DHIP_ENABLE_WARP_SYNC_BUILTINS",
+        *(["-DMORI_USE_DTK=1"] if cfg.use_dtk else []),
         *_nic_defines(),
         *_ccqe_defines(),
         *_profiler_defines(),

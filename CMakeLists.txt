@@ -106,6 +106,7 @@ endif()
 # ---------------------------------------------------------------------------
 include(${CMAKE_SOURCE_DIR}/cmake/MoriDetectDevice.cmake)
 mori_detect_device_config()
+add_compile_definitions(MORI_USE_DTK=${MORI_USE_DTK})
 # Device-side CQ layout is a compile-time choice but the host picks it at
 # runtime from the firmware, so every target in the build must agree with what
 # mori_detect_device_config() found.
@@ -403,6 +404,7 @@ install(DIRECTORY include/mori DESTINATION include)
 
 # CMake package config (enables find_package(mori) for external C++ users)
 install(FILES cmake/mori-config.cmake cmake/MoriDetectDevice.cmake
+              tools/detect_hip_sdk.sh
         DESTINATION lib/cmake/mori)
 
 # Logging (spdlog is statically linked, but install the shared lib if built)

@@ -42,7 +42,35 @@ try:
 except ImportError:
     _HAVE_CYTHON = False
 
-_supported_arch_list = ["gfx942", "gfx950", "gfx1250", "gfx938", "gfx936"]
+_amd_supported_arch_list = ["gfx942", "gfx950", "gfx1250"]
+_dtk_supported_arch_list = ["gfx936", "gfx938"]
+
+
+def _hip_sdk_root() -> Path:
+    return Path(
+        os.environ.get("ROCM_PATH") or os.environ.get("HIP_PATH") or "/opt/rocm"
+    ).resolve()
+
+
+def _detect_hip_sdk_kind(rocm_path: Path | None = None) -> str:
+    """Return ``dtk`` or ``other`` using the repository's shared detector."""
+    sdk_root = rocm_path or _hip_sdk_root()
+    helper = Path(__file__).parent / "tools" / "detect_hip_sdk.sh"
+    try:
+        return subprocess.check_output(
+            ["bash", str(helper), str(sdk_root)],
+            text=True,
+            stderr=subprocess.PIPE,
+        ).strip()
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.strip() or f"detector exited with status {exc.returncode}"
+        raise RuntimeError(f"HIP SDK detection failed: {detail}") from exc
+
+
+def _supported_arch_list(rocm_path: Path | None = None) -> list[str]:
+    if _detect_hip_sdk_kind(rocm_path) == "dtk":
+        return list(_dtk_supported_arch_list)
+    return list(_amd_supported_arch_list)
 
 _REQUIRED_SYSTEM_DEPS: list = []
 
@@ -280,7 +308,7 @@ def _invalidate_cmake_cache_if_changed(cmake_cache: "Path", cmake_args: list) ->
             shutil.rmtree(cmake_files)
 
 
-def _detect_local_gpu_arch() -> str | None:
+def _detect_local_gpu_arch(supported_archs: list[str]) -> str | None:
     """Auto-detect the GPU architecture on the current machine."""
     rocm_path = os.environ.get("ROCM_PATH", "/opt/rocm")
     enumerator = os.path.join(rocm_path, "bin", "rocm_agent_enumerator")
@@ -292,7 +320,7 @@ def _detect_local_gpu_arch() -> str | None:
                 if (
                     line.startswith("gfx")
                     and line != "gfx000"
-                    and line in _supported_arch_list
+                    and line in supported_archs
                 ):
                     return line
         except subprocess.CalledProcessError:
@@ -305,11 +333,30 @@ def _get_gpu_archs() -> str:
 
     Priority: MORI_GPU_ARCHS > local GPU > PYTORCH_ROCM_ARCH / GPU_ARCHS > fat binary default.
     """
+    sdk_kind = _detect_hip_sdk_kind()
+    supported_archs = (
+        list(_dtk_supported_arch_list)
+        if sdk_kind == "dtk"
+        else list(_amd_supported_arch_list)
+    )
+
     mori_gpu_archs = os.environ.get("MORI_GPU_ARCHS", None)
     if mori_gpu_archs:
+        if sdk_kind == "dtk":
+            requested = [
+                item.split(":", 1)[0]
+                for item in mori_gpu_archs.replace(" ", ";").split(";")
+                if item
+            ]
+            invalid = [item for item in requested if item not in supported_archs]
+            if invalid:
+                raise RuntimeError(
+                    "MORI_GPU_ARCHS contains targets not supported by the "
+                    f"DTK/HCU adaptation: {invalid}; supported: {supported_archs}"
+                )
         return mori_gpu_archs
 
-    local_arch = _detect_local_gpu_arch()
+    local_arch = _detect_local_gpu_arch(supported_archs)
     if local_arch:
         return local_arch
 
@@ -321,14 +368,14 @@ def _get_gpu_archs() -> str:
 
     if archs:
         arch_list = archs.replace(" ", ";").split(";")
-        valid_arch_list = list(set(_supported_arch_list) & set(arch_list))
+        valid_arch_list = list(set(supported_archs) & set(arch_list))
         if valid_arch_list:
             return ";".join(valid_arch_list)
 
     print(
-        f"[mori] No GPU arch specified — building fat binary for {_supported_arch_list}"
+        f"[mori] No GPU arch specified — building fat binary for {supported_archs}"
     )
-    return ";".join(_supported_arch_list)
+    return ";".join(supported_archs)
 
 
 def _copy_jit_sources(root_dir: Path) -> None:
@@ -400,6 +447,12 @@ def _copy_jit_sources(root_dir: Path) -> None:
     profiler_tools_src = root_dir / "tools" / "profiler"
     if profiler_tools_src.is_dir():
         _copytree(profiler_tools_src, jit_dir / "tools" / "profiler")
+
+    sdk_detector = root_dir / "tools" / "detect_hip_sdk.sh"
+    if sdk_detector.is_file():
+        tools_dst = jit_dir / "tools"
+        tools_dst.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(sdk_detector, tools_dst / sdk_detector.name)
 
 
 def _write_cco_build_flags(root_dir: Path, *, sdma: bool) -> None:
@@ -1104,6 +1157,7 @@ mori_package_data = [
     "_jit-sources/3rdparty/**/*.h",
     "_jit-sources/3rdparty/**/*.hpp",
     "_jit-sources/tools/**/*.py",
+    "_jit-sources/tools/**/*.sh",
     "ops/tuning_configs/*.json",
     "io/sim_catalog.yaml",  # MORI_IO_SIM_CATALOG timing for measured hardware
     "tools/*.sh",

@@ -89,6 +89,8 @@ struct ccoFabricHandle_t {
 #define BUILD_CCO_SDMA 0
 #endif
 
+#include "mori/build_config.hpp"
+
 namespace mori {
 namespace cco {
 
@@ -112,11 +114,19 @@ namespace impl {
 __device__ inline unsigned threadIdxX() { return __builtin_amdgcn_workitem_id_x(); }
 __device__ inline unsigned blockDimX() { return __builtin_amdgcn_workgroup_size_x(); }
 __device__ inline int warpSize() {
+#if MORI_USE_DTK
+#if !defined(__HIP_DEVICE_COMPILE__) || defined(__gfx936__) || defined(__gfx938__)
 #if __has_builtin(__builtin_amdgcn_wavefrontsize)
   return __builtin_amdgcn_wavefrontsize();
 #else
   // DTK clang exposes the wave width as a predefined macro instead.
   return __AMDGCN_WAVEFRONT_SIZE;
+#endif
+#else
+  return __builtin_amdgcn_wavefrontsize();
+#endif
+#else
+  return __builtin_amdgcn_wavefrontsize();
 #endif
 }
 

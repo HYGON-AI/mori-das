@@ -22,6 +22,8 @@
 
 #include "mori/jit/v2/toolchain.hpp"
 
+#include "mori/build_config.hpp"
+
 #include <hip/hip_runtime_api.h>
 
 #include <cstdlib>
@@ -69,6 +71,9 @@ std::vector<std::string> Toolchain::Flags() const {
       "-DHIP_ENABLE_WARP_SYNC_BUILTINS",
   };
   if (arch.rfind("gfx950", 0) == 0) f.push_back("-DHIP_ENABLE_GFX950_OCP_BUILTINS=1");
+#if MORI_USE_DTK
+  f.push_back("-DMORI_USE_DTK=1");
+#endif
   // cco.hpp hides the whole ccoSdma class behind this macro, so a TU that calls
   // it does not merely lose an optimisation -- the name is undeclared and the
   // compile fails. Unconditional rather than per-kernel: Flags() is hashed into

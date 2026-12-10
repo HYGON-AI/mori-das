@@ -23,6 +23,10 @@ ROCM_PATH=${ROCM_PATH:-/opt/rocm}
 OUTPUT_DIR=${1:-${MORI_DIR}/lib}
 GPU_ARCH=${2:-}
 
+SDK_KIND=$(bash "${MORI_DIR}/tools/detect_hip_sdk.sh" "$ROCM_PATH")
+MORI_USE_DTK=0
+[ "$SDK_KIND" = "dtk" ] && MORI_USE_DTK=1
+
 # ---------------------------------------------------------------------------
 # Detect GPU architecture
 # Priority: arg > MORI_GPU_ARCHS > local GPU > PYTORCH_ROCM_ARCH > default
@@ -49,9 +53,18 @@ if [ -z "$GPU_ARCH" ]; then
 
     # 4. Default
     if [ -z "$GPU_ARCH" ]; then
-        echo "Warning: Could not detect GPU architecture, defaulting to gfx942" >&2
-        GPU_ARCH="gfx942"
+        if [ "$MORI_USE_DTK" = 1 ]; then
+            echo "Warning: Could not detect GPU architecture, defaulting to gfx936 for DTK" >&2
+            GPU_ARCH="gfx936"
+        else
+            echo "Warning: Could not detect GPU architecture, defaulting to gfx942" >&2
+            GPU_ARCH="gfx942"
+        fi
     fi
+fi
+if [ "$MORI_USE_DTK" = 1 ] && [ "$GPU_ARCH" != "gfx936" ] && [ "$GPU_ARCH" != "gfx938" ]; then
+    echo "Error: GPU arch '$GPU_ARCH' is not supported by the DTK/HCU adaptation (supported: gfx936, gfx938)" >&2
+    exit 1
 fi
 echo "[mori] GPU architecture: $GPU_ARCH"
 
@@ -131,10 +144,12 @@ HIPCC="${ROCM_PATH}/bin/hipcc"
 LLVM_LINK="${ROCM_PATH}/lib/llvm/bin/llvm-link"
 OPT="${ROCM_PATH}/lib/llvm/bin/opt"
 
-# DTK installs LLVM under llvm/bin and names its optimizer gcvm-opt.
-[ -x "$LLVM_LINK" ] || LLVM_LINK="${ROCM_PATH}/llvm/bin/llvm-link"
-[ -x "$OPT" ] || OPT="${ROCM_PATH}/llvm/bin/opt"
-[ -x "$OPT" ] || OPT="${ROCM_PATH}/llvm/bin/gcvm-opt"
+if [ "$MORI_USE_DTK" = 1 ]; then
+    # DTK installs LLVM under llvm/bin and names its optimizer gcvm-opt.
+    [ -x "$LLVM_LINK" ] || LLVM_LINK="${ROCM_PATH}/llvm/bin/llvm-link"
+    [ -x "$OPT" ] || OPT="${ROCM_PATH}/llvm/bin/opt"
+    [ -x "$OPT" ] || OPT="${ROCM_PATH}/llvm/bin/gcvm-opt"
+fi
 
 WRAPPER_SRC="${MORI_DIR}/src/shmem/shmem_device_api_wrapper.cpp"
 if [ ! -f "$WRAPPER_SRC" ]; then
@@ -165,7 +180,9 @@ INCLUDES="-I${MORI_DIR} -I${MORI_DIR}/include -I${MORI_DIR}/src"
 MPI_INC=$(mpicc --showme:compile 2>/dev/null | grep -oP '(?<=-I)\S+' | head -1 || true)
 [ -n "$MPI_INC" ] && INCLUDES="$INCLUDES -I${MPI_INC}"
 
-COMMON_FLAGS="--cuda-device-only -emit-llvm --offload-arch=${GPU_ARCH} -fgpu-rdc -mcode-object-version=5 -std=c++17 -O2 -D__HIP_PLATFORM_AMD__ -DHIP_ENABLE_WARP_SYNC_BUILTINS ${NIC_DEFINES}"
+DTK_DEFINES=""
+[ "$MORI_USE_DTK" = 1 ] && DTK_DEFINES="-DMORI_USE_DTK=1"
+COMMON_FLAGS="--cuda-device-only -emit-llvm --offload-arch=${GPU_ARCH} -fgpu-rdc -mcode-object-version=5 -std=c++17 -O2 -D__HIP_PLATFORM_AMD__ -DHIP_ENABLE_WARP_SYNC_BUILTINS ${DTK_DEFINES} ${NIC_DEFINES}"
 
 echo "[mori] Compiling wrapper ..."
 $HIPCC -c $COMMON_FLAGS $INCLUDES "$WRAPPER_SRC" -o "$TEMP_DIR/wrapper.bc"
