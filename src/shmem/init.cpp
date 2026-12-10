@@ -555,6 +555,11 @@ void GpuStateInit() {
   // Allocate internal synchronization memory for device barriers
   AllocateInternalSync(&gpuStates, states);
 
+  // set Pointer to the GPU HDP register for memory flush control
+  int hipDevId = -1;
+  HIP_RUNTIME_CHECK(hipGetDevice(&hipDevId));
+  HIP_RUNTIME_CHECK(hipDeviceGetAttribute(reinterpret_cast<int*>(&gpuStates.gpuHdpReg), hipDeviceAttributeHdpMemFlushCntl, hipDevId));
+
   // Copy complete state to device
   CopyGpuStatesToDevice(&gpuStates);
 }
@@ -568,8 +573,8 @@ static ShmemMode ConfigureShmemMode() {
   const char* modeEnv = std::getenv("MORI_SHMEM_MODE");
 
   if (!modeEnv) {
-    MORI_SHMEM_INFO("MORI_SHMEM_MODE not set, defaulting to isolation mode");
-    return ShmemMode::Isolation;
+    MORI_SHMEM_INFO("MORI_SHMEM_MODE not set, defaulting to static heap mode");
+    return ShmemMode::StaticHeap;
   }
 
   std::string modeStr(modeEnv);
@@ -584,8 +589,8 @@ static ShmemMode ConfigureShmemMode() {
     MORI_SHMEM_INFO("Shmem mode: VMM Heap");
     return ShmemMode::VMHeap;
   } else {
-    MORI_SHMEM_WARN("Unknown MORI_SHMEM_MODE '{}', defaulting to isolation mode", modeStr);
-    return ShmemMode::Isolation;
+    MORI_SHMEM_WARN("Unknown MORI_SHMEM_MODE '{}', defaulting to static heap mode", modeStr);
+    return ShmemMode::StaticHeap;
   }
 }
 

@@ -455,6 +455,14 @@ inline __device__ void RingDoorbell<ProviderType::PSD>(void* dbrAddr, uint64_t d
 }
 
 template <>
+inline __device__ void RingDoorbell<ProviderType::PSD>(
+    WorkQueueHandle& wq, uint64_t dbrVal) {
+  __threadfence_system();
+  RingDoorbell<ProviderType::PSD>(wq.dbrAddr, dbrVal);
+  __threadfence_system();
+}
+
+template <>
 inline __device__ void UpdateDbrAndRingDbSend<ProviderType::PSD>(void* dbrRecAddr, uint32_t wqeIdx,
                                                                  void* dbrAddr, uint64_t dbrVal,
                                                                  uint32_t* lockVar) {

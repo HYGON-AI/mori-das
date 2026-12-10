@@ -32,7 +32,6 @@ from functools import partial
 from typing import Optional, Union
 
 import mori
-from tests.python.ops.test_dispatch_combine import EpDispatchCombineTestCase
 
 
 def init_dist(local_rank: int, num_local_ranks: int):
@@ -366,6 +365,10 @@ def test_main(
         num_qp_per_pe=4 if multi_node else 1,
     )
     op = mori.ops.EpDispatchCombineOp(config)
+    if multi_node:
+        # Wait for every rank to finish initializing the symmetric buffers.
+        torch.cuda.synchronize()
+        mori.shmem.shmem_barrier_all()
 
     # Check dispatch correctness
     do_check = True

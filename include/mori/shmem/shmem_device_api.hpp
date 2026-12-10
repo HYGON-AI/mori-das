@@ -200,6 +200,24 @@ DEFINE_SHMEM_PUT_TYPE_NBI_API_TEMPLATE(Block)
     ShmemPutTypeNbi##Scope<T>(dest, destElmOffset, source, srcElmOffset, nelems, pe, qpId); \
   }
 
+inline __device__ void ShmemPutUint8NbiThreadOp(
+                                                const application::SymmMemObjPtr dest,
+                                                size_t destElmOffset,
+                                                const application::SymmMemObjPtr source,
+                                                size_t srcElmOffset,
+                                                size_t nelems,
+                                                int pe,
+                                                int qpId = 0) {
+  ShmemPutMemNbiThreadKernelOp(
+                                dest,
+                                destElmOffset,
+                                source,
+                                srcElmOffset,
+                                nelems,
+                                pe,
+                                qpId);
+}
+
 DEFINE_SHMEM_PUT_TYPE_NBI_API(Uint8, uint8_t, Thread)
 DEFINE_SHMEM_PUT_TYPE_NBI_API(Int8, int8_t, Thread)
 DEFINE_SHMEM_PUT_TYPE_NBI_API(Schar, signed char, Thread)
@@ -309,6 +327,31 @@ DEFINE_SHMEM_PUT_MEM_NBI_SIGNAL_API_TEMPLATE(Thread)
 DEFINE_SHMEM_PUT_MEM_NBI_SIGNAL_API_TEMPLATE(Warp)
 DEFINE_SHMEM_PUT_MEM_NBI_SIGNAL_API_TEMPLATE(Block)
 
+inline __device__ void ShmemPutMemNbiSignalThreadOp(
+                              const application::SymmMemObjPtr dest,          
+                              size_t destOffset,                              
+                              const application::SymmMemObjPtr source,        
+                              size_t sourceOffset,
+                              size_t bytes,
+                              const application::SymmMemObjPtr signalDest,
+                              size_t signalDestOffset,
+                              uint64_t signalValue,
+                              int pe,
+                              int qpId = 0){
+  ShmemPutMemNbiSignalThreadOpKernel(
+                                      dest,
+                                      destOffset,
+                                      source,
+                                      sourceOffset,
+                                      bytes,
+                                      signalDest,
+                                      signalDestOffset,
+                                      signalValue,
+                                      pe,
+                                      qpId
+                                    );
+}
+
 // PutNbi with Signal - Typed version
 #define DEFINE_SHMEM_PUT_TYPE_NBI_SIGNAL_API_TEMPLATE(Scope)                                      \
   template <typename T, bool onlyOneSignal = true>                                                \
@@ -404,6 +447,22 @@ SHMEM_ATOMIC_TYPE_NONFETCH_API_TEMPLATE(Warp)
       int pe, int qpId = 0) {                                                                    \
     ShmemAtomicTypeNonFetch##Scope<T>(dest, destOffset, val, amoType, pe, qpId);                 \
   }
+
+inline __device__ void ShmemAtomicUint64NonFetchThreadOp(
+                                const application::SymmMemObjPtr dest,   
+                                size_t destOffset,                       
+                                uint64_t signalValue,                    
+                                int pe,                                  
+                                int qpId = 0                             
+                              ){
+  ShmemAtomicUint64NonFetchThreadOpKernel(
+                                            dest,
+                                            destOffset,
+                                            signalValue,
+                                            pe,
+                                            qpId
+                                        );
+}
 
 DEFINE_SHMEM_ATOMIC_TYPE_NONFETCH_API(Uint32, uint32_t, Thread)
 DEFINE_SHMEM_ATOMIC_TYPE_NONFETCH_API(Uint64, uint64_t, Thread)

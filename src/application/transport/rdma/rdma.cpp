@@ -33,10 +33,20 @@
 #include <unordered_set>
 
 #include "infiniband/verbs.h"
-#include "mori/application/transport/rdma/providers/bnxt/bnxt.hpp"
+
 #include "mori/application/transport/rdma/providers/ibverbs/ibverbs.hpp"
+#ifdef ENABLE_BNXT
+#include "mori/application/transport/rdma/providers/bnxt/bnxt.hpp"
+#endif
+#ifdef ENABLE_IONIC
 #include "mori/application/transport/rdma/providers/ionic/ionic.hpp"
+#endif
+#ifdef MORI_ENABLE_MLX5
 #include "mori/application/transport/rdma/providers/mlx5/mlx5.hpp"
+#endif
+#ifdef MORI_ENABLE_SHCA
+#include "mori/application/transport/rdma/providers/shca/shca.hpp"
+#endif
 #include "mori/utils/mori_log.hpp"
 
 namespace mori {
@@ -517,9 +527,16 @@ RdmaDevice* RdmaContext::RdmaDeviceFactory(ibv_device* inDevice) {
     return new IBVerbsDevice(inDevice);
   } else if (backendType == RdmaBackendType::DirectVerbs) {
     switch (device_attr_ex.orig_attr.vendor_id) {
-      case (static_cast<uint32_t>(RdmaDeviceVendorId::Mellanox)):
+#ifdef MORI_ENABLE_MLX5
+      case static_cast<uint32_t>(RdmaDeviceVendorId::Mellanox):
         return new Mlx5Device(inDevice);
         break;
+#endif
+#ifdef MORI_ENABLE_SHCA
+      case static_cast<uint32_t>(RdmaDeviceVendorId::Hygon):
+        return new ShcaDevice(inDevice);
+        break;
+#endif
 #ifdef ENABLE_BNXT
       case (static_cast<uint32_t>(RdmaDeviceVendorId::Broadcom)):
         return new BnxtDevice(inDevice);

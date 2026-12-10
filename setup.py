@@ -86,6 +86,8 @@ class CMakeBuild(build_ext):
 
         build_type = os.environ.get("CMAKE_BUILD_TYPE", "Release")
         unroll_value = os.environ.get("WARP_ACCUM_UNROLL", "1")
+        use_mlx5 = os.environ.get("USE_MLX5", "OFF")
+        use_shca = os.environ.get("USE_SHCA", "ON")
         use_bnxt = os.environ.get("USE_BNXT", "OFF")
         build_shmem_device_wrapper = os.environ.get("BUILD_SHMEM_DEVICE_WRAPPER", "OFF")
         use_ionic = os.environ.get("USE_IONIC", "OFF")
@@ -103,6 +105,8 @@ class CMakeBuild(build_ext):
                 "-DUSE_ROCM=ON",
                 f"-DCMAKE_BUILD_TYPE={build_type}",
                 f"-DWARP_ACCUM_UNROLL={unroll_value}",
+                f"-DUSE_MLX5={use_mlx5}",
+                f"-DUSE_SHCA={use_shca}",
                 f"-DUSE_BNXT={use_bnxt}",
                 f"-DBUILD_SHMEM_DEVICE_WRAPPER={build_shmem_device_wrapper}",
                 f"-DUSE_IONIC={use_ionic}",

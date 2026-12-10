@@ -662,13 +662,19 @@ inline __device__ void RingDoorbell<ProviderType::MLX5>(void* dbrAddr, uint64_t 
   core::AtomicStoreSeqCstSystem(reinterpret_cast<uint64_t*>(dbrAddr), dbrVal);
 }
 
-inline __device__ void Mlx5RingDoorbell(const WorkQueueHandle& wq, uint64_t dbrVal) {
+template <>
+inline __device__ void RingDoorbell<ProviderType::MLX5>(WorkQueueHandle& wq, uint64_t dbrVal) {
+  __threadfence_system();
   if (wq.gpuHdpReg != nullptr) {
-    __hip_atomic_store(wq.gpuHdpReg, uint32_t{1}, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
-    __hip_atomic_load(wq.gpuHdpReg, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
-    __threadfence_system();
+    __hip_atomic_store(wq.gpuHdpReg, static_cast<uint32_t>(0x1), __ATOMIC_SEQ_CST,
+                       __HIP_MEMORY_SCOPE_SYSTEM);
+    volatile uint32_t hdpFlushReadback =
+        __hip_atomic_load(wq.gpuHdpReg, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    (void)hdpFlushReadback;
   }
+  __threadfence_system();
   RingDoorbell<ProviderType::MLX5>(wq.dbrAddr, dbrVal);
+  __threadfence_system();
 }
 
 template <>

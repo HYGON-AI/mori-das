@@ -32,80 +32,91 @@
 namespace mori {
 namespace shmem {
 
-template <core::ProviderType PrvdType>
-inline __device__ void RingIbgdaDoorbell(const core::WorkQueueHandle& wq, uint64_t dbrVal) {
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
-    core::Mlx5RingDoorbell(wq, dbrVal);
-  } else {
-    core::RingDoorbell<PrvdType>(wq.dbrAddr, dbrVal);
-  }
-}
-
-#ifdef ENABLE_BNXT
+#ifdef MORI_ENABLE_SHCA
+#define DISPATCH_MLX5 0
+#define DISPATCH_BNXT 0
+#define DISPATCH_PSD 0
+#define DISPATCH_SHCA 1
+#elif defined(ENABLE_BNXT)
 #define DISPATCH_MLX5 0
 #define DISPATCH_BNXT 1
 #define DISPATCH_PSD 0
-#elif ENABLE_IONIC
+#define DISPATCH_SHCA 0
+#elif defined(ENABLE_IONIC)
 #define DISPATCH_MLX5 0
 #define DISPATCH_BNXT 0
 #define DISPATCH_PSD 1
+#define DISPATCH_SHCA 0
 #else
 #define DISPATCH_MLX5 1
 #define DISPATCH_BNXT 0
 #define DISPATCH_PSD 0
+#define DISPATCH_SHCA 0
 #endif
 
-#define DISPATCH_PROVIDER_TYPE(func, ...)                             \
-  GpuStates* globalGpuStates = GetGlobalGpuStatesPtr();               \
-  application::RdmaEndpoint* ep = globalGpuStates->rdmaEndpoints;     \
-  core::ProviderType prvdType = ep[pe].GetProviderType();             \
-  if (DISPATCH_MLX5 && prvdType == core::ProviderType::MLX5) {        \
-    func<core::ProviderType::MLX5>(__VA_ARGS__);                      \
-  } else if (DISPATCH_BNXT && prvdType == core::ProviderType::BNXT) { \
-    func<core::ProviderType::BNXT>(__VA_ARGS__);                      \
-  } else if (DISPATCH_PSD && prvdType == core::ProviderType::PSD) {   \
-    func<core::ProviderType::PSD>(__VA_ARGS__);                       \
-  } else {                                                            \
-    assert(false && "Unsupported or disabled provider type");         \
+#define DISPATCH_PROVIDER_TYPE(func, ...)                                 \
+  GpuStates* globalGpuStates = GetGlobalGpuStatesPtr();                   \
+  application::RdmaEndpoint* ep = globalGpuStates->rdmaEndpoints;         \
+  core::ProviderType prvdType =                                           \
+      ep[pe * globalGpuStates->numQpPerPe].GetProviderType();             \
+  if (DISPATCH_MLX5 && prvdType == core::ProviderType::MLX5) {            \
+    func<core::ProviderType::MLX5>(__VA_ARGS__);                          \
+  } else if (DISPATCH_SHCA && prvdType == core::ProviderType::SHCA) {     \
+    func<core::ProviderType::SHCA>(__VA_ARGS__);                          \
+  } else if (DISPATCH_BNXT && prvdType == core::ProviderType::BNXT) {     \
+    func<core::ProviderType::BNXT>(__VA_ARGS__);                          \
+  } else if (DISPATCH_PSD && prvdType == core::ProviderType::PSD) {       \
+    func<core::ProviderType::PSD>(__VA_ARGS__);                           \
+  } else {                                                                \
+    assert(false && "Unsupported or disabled provider type");             \
   }
 
-#define DISPATCH_PROVIDER_TYPE_EP(ep, func, ...)                      \
-  core::ProviderType prvdType = ep[pe].GetProviderType();             \
-  if (DISPATCH_MLX5 && prvdType == core::ProviderType::MLX5) {        \
-    func<core::ProviderType::MLX5>(__VA_ARGS__);                      \
-  } else if (DISPATCH_BNXT && prvdType == core::ProviderType::BNXT) { \
-    func<core::ProviderType::BNXT>(__VA_ARGS__);                      \
-  } else if (DISPATCH_PSD && prvdType == core::ProviderType::PSD) {   \
-    func<core::ProviderType::PSD>(__VA_ARGS__);                       \
-  } else {                                                            \
-    assert(false && "Unsupported or disabled provider type");         \
+#define DISPATCH_PROVIDER_TYPE_EP(ep, func, ...)                          \
+  core::ProviderType prvdType =                                           \
+      ep[pe * GetGlobalGpuStatesPtr()->numQpPerPe].GetProviderType();     \
+  if (DISPATCH_MLX5 && prvdType == core::ProviderType::MLX5) {            \
+    func<core::ProviderType::MLX5>(__VA_ARGS__);                          \
+  } else if (DISPATCH_SHCA && prvdType == core::ProviderType::SHCA) {     \
+    func<core::ProviderType::SHCA>(__VA_ARGS__);                          \
+  } else if (DISPATCH_BNXT && prvdType == core::ProviderType::BNXT) {     \
+    func<core::ProviderType::BNXT>(__VA_ARGS__);                          \
+  } else if (DISPATCH_PSD && prvdType == core::ProviderType::PSD) {       \
+    func<core::ProviderType::PSD>(__VA_ARGS__);                           \
+  } else {                                                                \
+    assert(false && "Unsupported or disabled provider type");             \
   }
 
-#define DISPATCH_PROVIDER_TYPE_COMPILE_TIME(func, ...) \
-  do {                                                 \
-    if constexpr (DISPATCH_BNXT == 1) {                \
-      func<core::ProviderType::BNXT>(__VA_ARGS__);     \
-    } else if constexpr (DISPATCH_PSD == 1) {          \
-      func<core::ProviderType::PSD>(__VA_ARGS__);      \
-    } else {                                           \
-      func<core::ProviderType::MLX5>(__VA_ARGS__);     \
-    }                                                  \
+#define DISPATCH_PROVIDER_TYPE_COMPILE_TIME(func, ...)                    \
+  do {                                                                    \
+    if constexpr (DISPATCH_SHCA == 1) {                                   \
+      func<core::ProviderType::SHCA>(__VA_ARGS__);                        \
+    } else if constexpr (DISPATCH_BNXT == 1) {                            \
+      func<core::ProviderType::BNXT>(__VA_ARGS__);                        \
+    } else if constexpr (DISPATCH_PSD == 1) {                             \
+      func<core::ProviderType::PSD>(__VA_ARGS__);                         \
+    } else {                                                              \
+      func<core::ProviderType::MLX5>(__VA_ARGS__);                        \
+    }                                                                     \
   } while (0)
 
-#define DISPATCH_PROVIDER_TYPE_COMPILE_TIME_WITH_RETURN(func, type, ...) \
-  [&]() {                                                                \
-    if constexpr (DISPATCH_BNXT == 1) {                                  \
-      return func<core::ProviderType::BNXT, type>(__VA_ARGS__);          \
-    } else if constexpr (DISPATCH_PSD == 1) {                            \
-      return func<core::ProviderType::PSD, type>(__VA_ARGS__);           \
-    } else {                                                             \
-      return func<core::ProviderType::MLX5, type>(__VA_ARGS__);          \
-    }                                                                    \
+#define DISPATCH_PROVIDER_TYPE_COMPILE_TIME_WITH_RETURN(func, type, ...)  \
+  [&]() {                                                                 \
+    if constexpr (DISPATCH_SHCA == 1) {                                   \
+      return func<core::ProviderType::SHCA, type>(__VA_ARGS__);           \
+    } else if constexpr (DISPATCH_BNXT == 1) {                            \
+      return func<core::ProviderType::BNXT, type>(__VA_ARGS__);           \
+    } else if constexpr (DISPATCH_PSD == 1) {                             \
+      return func<core::ProviderType::PSD, type>(__VA_ARGS__);            \
+    } else {                                                              \
+      return func<core::ProviderType::MLX5, type>(__VA_ARGS__);           \
+    }                                                                     \
   }()
 
 #define DISPATCH_PROVIDER_TYPE_COMPILE_TIME_WITH_BOOL(func, boolParam, ...) \
   do {                                                                      \
-    if constexpr (DISPATCH_BNXT == 1) {                                     \
+    if constexpr (DISPATCH_SHCA == 1) {                                     \
+      func<core::ProviderType::SHCA, boolParam>(__VA_ARGS__);               \
+    } else if constexpr (DISPATCH_BNXT == 1) {                              \
       func<core::ProviderType::BNXT, boolParam>(__VA_ARGS__);               \
     } else if constexpr (DISPATCH_PSD == 1) {                               \
       func<core::ProviderType::PSD, boolParam>(__VA_ARGS__);                \
@@ -295,6 +306,19 @@ inline __device__ void ShmemQuietThreadKernelPsdImpl(int pe, int qpId) {
   }
 }
 
+inline __device__ void FlushHdpForShcaCq(uint32_t* gpuHdpReg) {
+  __threadfence_system();
+  if (gpuHdpReg != nullptr) {
+    __hip_atomic_store(gpuHdpReg, static_cast<uint32_t>(0x1), __ATOMIC_SEQ_CST,
+                       __HIP_MEMORY_SCOPE_SYSTEM);
+    volatile uint32_t hdpFlushReadback =
+        __hip_atomic_load(gpuHdpReg, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    (void)hdpFlushReadback;
+  }
+  __threadfence_system();
+}
+
+template <core::ProviderType PrvdType>
 inline __device__ void ShmemQuietThreadKernelMlnxImpl(int pe, int qpId) {
   GpuStates* globalGpuStates = GetGlobalGpuStatesPtr();
   application::RdmaEndpoint* ep = globalGpuStates->rdmaEndpoints;
@@ -349,14 +373,28 @@ inline __device__ void ShmemQuietThreadKernelMlnxImpl(int pe, int qpId) {
 
     if (my_logical_lane_id < quiet_amount) {
       uint32_t wqe_counter;
-      int opcode = core::PollCq<core::ProviderType::MLX5>(cq.cqAddr, cq.cqeNum, &my_cq_consumer,
-                                                          &wqe_counter);
-      if (opcode == MLX5_CQE_RESP_ERR || opcode == MLX5_CQE_REQ_ERR) {
-        int rank = globalGpuStates->rank;
-        MORI_PRINTF("rank %d dest pe %d consIdx %d opcode %d\n", rank, pe, my_cq_index, opcode);
-        core::DumpMlx5Wqe(wq.sqAddr, my_cq_index);
-        assert(false);
+      int opcode = core::PollCq<PrvdType>(cq.cqAddr, cq.cqeNum, &my_cq_consumer, &wqe_counter);
+#ifdef MORI_ENABLE_MLX5
+      if constexpr (PrvdType == core::ProviderType::MLX5) {
+        if (opcode == MLX5_CQE_RESP_ERR || opcode == MLX5_CQE_REQ_ERR) {
+          int rank = globalGpuStates->rank;
+          MORI_PRINTF("rank %d dest pe %d consIdx %d opcode %d\n", rank, pe, my_cq_index, opcode);
+          core::DumpMlx5Wqe(wq.sqAddr, my_cq_index);
+          assert(false);
+        }
       }
+#endif
+#ifdef MORI_ENABLE_SHCA
+      if constexpr (PrvdType == core::ProviderType::SHCA) {
+        if (opcode == SHCA_CQE_RESP_ERR || opcode == SHCA_CQE_REQ_ERR ||
+            opcode == SHCA_CQE_SIG_ERR) {
+          int rank = globalGpuStates->rank;
+          MORI_PRINTF("rank %d dest pe %d consIdx %d SHCA opcode %d\n", rank, pe, my_cq_index,
+                      opcode);
+          assert(false);
+        }
+      }
+#endif
       uint64_t wqe_id = wq.outstandingWqe[wqe_counter];
       __hip_atomic_fetch_max(&wqe_broadcast[warp_id], wqe_id, __ATOMIC_RELAXED,
                              __HIP_MEMORY_SCOPE_WORKGROUP);
@@ -368,8 +406,10 @@ inline __device__ void ShmemQuietThreadKernelMlnxImpl(int pe, int qpId) {
         completed = __hip_atomic_load(&cq.consIdx, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
       } while (completed != warp_cq_consumer);
 
-      core::UpdateCqDbrRecord<core::ProviderType::MLX5>(
-          cq, (uint32_t)(warp_cq_consumer + quiet_amount));
+      core::UpdateCqDbrRecord<PrvdType>(cq, warp_cq_consumer + quiet_amount);
+      if constexpr (PrvdType == core::ProviderType::SHCA) {
+        FlushHdpForShcaCq(wq.gpuHdpReg);
+      }
 
       __atomic_signal_fence(__ATOMIC_SEQ_CST);
       uint64_t doneIdx = wqe_broadcast[warp_id];
@@ -385,8 +425,9 @@ inline __device__ void ShmemQuietThreadKernelImpl(int pe, int qpId) {
     ShmemQuietThreadKernelSerialImpl(pe, qpId);
   } else if constexpr (PrvdType == core::ProviderType::PSD) {
     ShmemQuietThreadKernelPsdImpl(pe, qpId);
-  } else if constexpr (PrvdType == core::ProviderType::MLX5) {
-    ShmemQuietThreadKernelMlnxImpl(pe, qpId);
+  } else if constexpr (PrvdType == core::ProviderType::MLX5 ||
+                       PrvdType == core::ProviderType::SHCA) {
+    ShmemQuietThreadKernelMlnxImpl<PrvdType>(pe, qpId);
   } else {
     static_assert(false);
   }
@@ -510,7 +551,7 @@ inline __device__ void ShmemPutMemNbiThreadKernelImpl(const application::SymmMem
       psnCnt = (transfer_size + wq->mtuSize - 1) / wq->mtuSize;
     }
     if (is_leader) {
-      if constexpr (PrvdType == core::ProviderType::MLX5) {
+      if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
         warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, num_active_lanes, __ATOMIC_RELAXED,
                                                  __HIP_MEMORY_SCOPE_AGENT);
       } else if constexpr (PrvdType == core::ProviderType::BNXT) {
@@ -528,7 +569,7 @@ inline __device__ void ShmemPutMemNbiThreadKernelImpl(const application::SymmMem
       }
     }
     warp_sq_counter = __shfl(warp_sq_counter, leader_phys_lane_id);
-    if constexpr (PrvdType == core::ProviderType::MLX5) {
+    if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
       my_sq_counter = warp_sq_counter + my_logical_lane_id;
     } else if constexpr (PrvdType == core::ProviderType::BNXT) {
       warp_msntbl_counter = __shfl(warp_msntbl_counter, leader_phys_lane_id);
@@ -557,7 +598,7 @@ inline __device__ void ShmemPutMemNbiThreadKernelImpl(const application::SymmMem
     }
 
     uint64_t dbr_val;
-    if constexpr (PrvdType == core::ProviderType::MLX5) {
+    if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
       wq->outstandingWqe[my_sq_counter % OUTSTANDING_TABLE_SIZE] = my_sq_counter;
       dbr_val =
           core::PostWrite<PrvdType>(*wq, my_sq_counter, my_sq_counter, my_sq_counter, is_leader,
@@ -583,9 +624,7 @@ inline __device__ void ShmemPutMemNbiThreadKernelImpl(const application::SymmMem
       } while (db_touched != warp_sq_counter);
 
       core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
-      __threadfence_system();
-      RingIbgdaDoorbell<PrvdType>(*wq, dbr_val);
-      __threadfence_system();
+      core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
       __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
       __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -659,6 +698,202 @@ inline __device__ void ShmemPutMemNbiBlockKernel<application::TransportType::RDM
                                       sourceOffset, bytes, pe, qpId);
 }
 
+inline __device__ void ShmemPutMemNbiThreadKernelOpMlx5Impl(
+                                                        const application::SymmMemObjPtr dest,
+                                                        size_t destOffset,
+                                                        const application::SymmMemObjPtr source,
+                                                        size_t sourceOffset,
+                                                        size_t bytes,
+                                                        int pe,
+                                                        int qpId
+                                                      ) {
+  GpuStates* globalGpuStates = GetGlobalGpuStatesPtr();
+  application::RdmaEndpoint* ep = globalGpuStates->rdmaEndpoints;
+  int epIndex = pe * globalGpuStates->numQpPerPe + (qpId % globalGpuStates->numQpPerPe);
+  core::WorkQueueHandle* wq = &ep[epIndex].wqHandle;
+
+  uint32_t qpn = ep[epIndex].handle.qpn;
+
+  uint32_t lkey = source->lkey;
+  uint32_t rkey = dest->peerRkeys[pe];
+
+  uintptr_t laddr = reinterpret_cast<uintptr_t>(source->localPtr) + sourceOffset;
+  uintptr_t raddr = dest->peerPtrs[pe] + destOffset;
+
+  uint32_t warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+  uint32_t wqeNum = wq->sqWqeNum;
+  uint32_t wqeIdx = warp_sq_counter & (wqeNum - 1);
+
+  uintptr_t wqeAddr = reinterpret_cast<uintptr_t>(wq->sqAddr) + (wqeIdx << MLX5_SEND_WQE_SHIFT);
+
+  mlx5_wqe_ctrl_seg* wqeCtrlSeg = reinterpret_cast<mlx5_wqe_ctrl_seg*>(wqeAddr);
+  wqeCtrlSeg->opmod_idx_opcode = HTOBE32(((warp_sq_counter & 0xffff) << 8) | MLX5_OPCODE_RDMA_WRITE);
+  wqeCtrlSeg->qpn_ds = HTOBE32((qpn << 8) | 3);
+  wqeCtrlSeg->fm_ce_se = 0;
+
+  mlx5_wqe_raddr_seg* wqeRaddrSeg = reinterpret_cast<mlx5_wqe_raddr_seg*>(wqeAddr + sizeof(mlx5_wqe_ctrl_seg));
+  wqeRaddrSeg->raddr = HTOBE64(raddr);
+  wqeRaddrSeg->rkey = HTOBE32(rkey);
+
+  mlx5_wqe_data_seg* wqeDataSeg = reinterpret_cast<mlx5_wqe_data_seg*>(wqeAddr + sizeof(mlx5_wqe_ctrl_seg) + sizeof(mlx5_wqe_raddr_seg));
+  wqeDataSeg->byte_count = HTOBE32(bytes);
+  wqeDataSeg->addr = HTOBE64(laddr);
+  wqeDataSeg->lkey = HTOBE32(lkey);
+
+  uint64_t dbr_val = reinterpret_cast<uint64_t*>(wqeCtrlSeg)[0];
+
+  __threadfence_system();
+
+  uint64_t db_touched{0};
+  do {
+    db_touched = __hip_atomic_load(&wq->dbTouchIdx, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+  } while (db_touched != warp_sq_counter);
+
+  __hip_atomic_store(
+                    reinterpret_cast<uint32_t*>(wq->dbrRecAddr) + MLX5_SND_DBR,
+                    HTOBE32((warp_sq_counter + 1) & 0xffff),
+                    __ATOMIC_SEQ_CST,
+                    __HIP_MEMORY_SCOPE_SYSTEM);
+  __threadfence_system();
+
+  if (wq->gpuHdpReg != nullptr) {
+    __hip_atomic_store(wq->gpuHdpReg, static_cast<uint32_t>(0x1), __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    volatile uint32_t hdpFlushReadback =
+        __hip_atomic_load(wq->gpuHdpReg, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    (void)hdpFlushReadback;
+  }
+  __threadfence_system();
+  __hip_atomic_store(reinterpret_cast<uint64_t*>(wq->dbrAddr), dbr_val, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+  __threadfence_system();
+
+  __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+}
+
+
+#ifdef MORI_ENABLE_SHCA
+// Publish the 64-byte WQE with four ordinary 16-byte vector stores.  Both the
+// SQ slot (ShcaSegment is 16-byte aligned, WQEs are 64-byte strided) and the
+// private image are naturally aligned.  The posting path calls
+// __threadfence_system() right after this helper, which waits for the stores
+// (vmcnt) before the doorbell is rung.  Per-word SEQ_CST/SYSTEM atomic stores
+// are unnecessary here and, on gfx936, each one inserts a full s_waitcnt
+// vmcnt(0) that serializes the eight words into eight memory round trips.
+inline __device__ void ShcaStoreWqeSystemAtomic(
+    core::WorkQueueHandle& wq, uint32_t index, const core::ShcaSegment* image) {
+  static_assert(sizeof(core::ShcaSegment) == 16, "SHCA segment size changed");
+  auto* target = reinterpret_cast<int4*>(core::ShcaWqe(wq, index));
+  const auto* source = reinterpret_cast<const int4*>(image);
+#pragma unroll
+  for (int vec = 0; vec < 4; ++vec) {
+    target[vec] = source[vec];
+  }
+}
+
+// Optimized SHCA ThreadOp submissions are ordered by dbTouchIdx.
+inline __device__ void ShcaWaitForDbTouch(core::WorkQueueHandle& wq, uint64_t target,
+                                          uint32_t, int) {
+  while (__hip_atomic_load(&wq.dbTouchIdx, __ATOMIC_RELAXED,
+                           __HIP_MEMORY_SCOPE_AGENT) != target) {
+  }
+}
+
+inline __device__ void ShmemPutMemNbiThreadKernelOpSHCAImpl(
+                                                        const application::SymmMemObjPtr dest,
+                                                        size_t destOffset,
+                                                        const application::SymmMemObjPtr source,
+                                                        size_t sourceOffset,
+                                                        size_t bytes,
+                                                        int pe,
+                                                        int qpId
+                                                      ) {
+
+  GpuStates* globalGpuStates = GetGlobalGpuStatesPtr();
+
+  application::RdmaEndpoint* ep = globalGpuStates->rdmaEndpoints;
+
+  int epIndex = pe * globalGpuStates->numQpPerPe + qpId;
+  core::WorkQueueHandle* wq = &ep[epIndex].wqHandle;
+
+  uintptr_t raddr = dest->peerPtrs[pe] + destOffset;
+  uint32_t rkey = dest->peerRkeys[pe];
+  uintptr_t laddr = reinterpret_cast<uintptr_t>(source->localPtr) + sourceOffset;
+  uint32_t lkey = source->lkey;
+
+  uint32_t qpn = ep[epIndex].handle.qpn;
+
+  uint32_t warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+  uint4* wqe_ptr = reinterpret_cast<uint4*>(core::ShcaWqe(*wq, warp_sq_counter));
+  const uint32_t ctrl0 = static_cast<uint32_t>(SHCA_OPCODE_RDMA_WRITE) |
+                         ((warp_sq_counter & 0xffffu) << 8);
+  const uint32_t ctrl1 = ((qpn & 0x00ffffffu) << 8) | 3u;
+  wqe_ptr[0] = uint4{ctrl0, ctrl1, 0u, 0u};
+  wqe_ptr[1] = uint4{static_cast<uint32_t>(raddr), static_cast<uint32_t>(raddr >> 32), rkey, 0u};
+  wqe_ptr[2] = uint4{static_cast<uint32_t>(bytes), lkey, static_cast<uint32_t>(laddr),
+                     static_cast<uint32_t>(laddr >> 32)};
+  const uint64_t dbr_val = static_cast<uint64_t>(ctrl0) |
+                           (static_cast<uint64_t>(ctrl1) << 32);
+
+  __threadfence_system();
+  ShcaWaitForDbTouch(*wq, warp_sq_counter, qpn, 1);
+
+  __hip_atomic_store(reinterpret_cast<uint32_t*>(wq->dbrRecAddr) + 1,
+                     (warp_sq_counter + 1) & 0xffff,
+                     __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+
+  __threadfence_system();
+  if (wq->gpuHdpReg != nullptr) {
+    __hip_atomic_store(wq->gpuHdpReg, static_cast<uint32_t>(0x1), __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    volatile uint32_t hdpFlushReadback =
+        __hip_atomic_load(wq->gpuHdpReg, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    (void)hdpFlushReadback;
+  }
+  __threadfence_system();
+  __hip_atomic_store(reinterpret_cast<uint64_t*>(wq->dbrAddr), dbr_val, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+  __threadfence_system();
+
+  __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + 1,
+                     __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_AGENT);
+}
+#endif
+
+inline __device__ void ShmemPutMemNbiThreadKernelOp(
+                                                    const application::SymmMemObjPtr dest,
+                                                    size_t destOffset,
+                                                    const application::SymmMemObjPtr source,
+                                                    size_t sourceOffset,
+                                                    size_t bytes,
+                                                    int pe,
+                                                    int qpId
+                                                  ) {
+
+  if constexpr (DISPATCH_MLX5 == 1) {     
+    ShmemPutMemNbiThreadKernelOpMlx5Impl(
+                                          dest,
+                                          destOffset,
+                                          source,
+                                          sourceOffset,
+                                          bytes,
+                                          pe,
+                                          qpId
+                                        );
+#ifdef MORI_ENABLE_SHCA
+  } else if constexpr (DISPATCH_SHCA == 1) {
+    ShmemPutMemNbiThreadKernelOpSHCAImpl(
+                                          dest,
+                                          destOffset,
+                                          source,
+                                          sourceOffset,
+                                          bytes,
+                                          pe,
+                                          qpId
+                                        );
+#endif
+  } else {
+    DISPATCH_PROVIDER_TYPE_COMPILE_TIME(ShmemPutMemNbiThreadKernelImpl, dest, destOffset, source,
+                                        sourceOffset, bytes, pe, qpId);
+  }
+}
+
 // TODO: deal with bytes count limit
 // TODO: put size api only support 1,2,4,8,16 in nvshmem, should we do that?
 template <core::ProviderType PrvdType>
@@ -697,7 +932,7 @@ inline __device__ void ShmemPutSizeImmNbiThreadKernelImpl(const application::Sym
   uint32_t warp_msntbl_counter{0}, warp_psn_counter{0};
   uint32_t my_sq_counter{0}, my_msntbl_counter{0}, my_psn_counter{0};
 
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     if (is_leader) {
       warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, num_active_lanes, __ATOMIC_RELAXED,
                                                __HIP_MEMORY_SCOPE_AGENT);
@@ -743,7 +978,7 @@ inline __device__ void ShmemPutSizeImmNbiThreadKernelImpl(const application::Sym
   }
 
   uint64_t dbr_val;
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     wq->outstandingWqe[my_sq_counter % OUTSTANDING_TABLE_SIZE] = my_sq_counter;
     dbr_val = core::PostWriteInline<PrvdType>(*wq, my_sq_counter, my_sq_counter, my_sq_counter,
                                               is_leader, qpn, val, raddr, rkey, bytes);
@@ -766,9 +1001,7 @@ inline __device__ void ShmemPutSizeImmNbiThreadKernelImpl(const application::Sym
     } while (db_touched != warp_sq_counter);
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
-    __threadfence_system();
-    RingIbgdaDoorbell<PrvdType>(*wq, dbr_val);
-    __threadfence_system();
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
     __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -901,7 +1134,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelImpl(
       psnCnt = (transfer_size + wq->mtuSize - 1) / wq->mtuSize;
     }
     if (is_leader) {
-      if constexpr (PrvdType == core::ProviderType::MLX5) {
+      if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
         warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, num_wqes, __ATOMIC_RELAXED,
                                                  __HIP_MEMORY_SCOPE_AGENT);
       } else if constexpr (PrvdType == core::ProviderType::BNXT) {
@@ -922,7 +1155,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelImpl(
       }
     }
     warp_sq_counter = __shfl(warp_sq_counter, leader_phys_lane_id);
-    if constexpr (PrvdType == core::ProviderType::MLX5) {
+    if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
       my_sq_counter = warp_sq_counter +
                       (isLastChunk && !onlyOneSignal ? my_logical_lane_id * 2 : my_logical_lane_id);
     } else if constexpr (PrvdType == core::ProviderType::BNXT) {
@@ -960,7 +1193,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelImpl(
     // Post RDMA write for this chunk
     // Note: PostWrite always returns a valid doorbell value, regardless of cqeSignal
     uint64_t dbr_val;
-    if constexpr (PrvdType == core::ProviderType::MLX5) {
+    if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
       wq->outstandingWqe[my_sq_counter % OUTSTANDING_TABLE_SIZE] = my_sq_counter;
       dbr_val = core::PostWrite<PrvdType>(*wq, my_sq_counter, my_sq_counter, my_sq_counter,
                                           is_leader, qpn, laddr, lkey, raddr, rkey, transfer_size);
@@ -992,7 +1225,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelImpl(
         // TODO: not support masked atomic yet, use write inline for now
         bool should_signal = onlyOneSignal ? is_leader : true;
         if (should_signal) {
-          if constexpr (PrvdType == core::ProviderType::MLX5) {
+          if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA ) {
             wq->outstandingWqe[(my_sq_counter + 1) % OUTSTANDING_TABLE_SIZE] = my_sq_counter + 1;
             dbr_val = core::PostWriteInline<PrvdType>(
                 *wq, my_sq_counter + 1, my_sq_counter + 1, my_sq_counter + 1, is_leader, qpn,
@@ -1014,7 +1247,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelImpl(
         core::IbufHandle* ibuf = &ep[epIndex].atomicIbuf;
         bool should_signal = onlyOneSignal ? is_leader : true;
         if (should_signal) {
-          if constexpr (PrvdType == core::ProviderType::MLX5) {
+          if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
             wq->outstandingWqe[(my_sq_counter + 1) % OUTSTANDING_TABLE_SIZE] = my_sq_counter + 1;
             dbr_val = core::PostAtomic<PrvdType>(
                 *wq, my_sq_counter + 1, my_sq_counter + 1, my_sq_counter + 1, is_leader, qpn,
@@ -1047,10 +1280,8 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelImpl(
       } while (db_touched != warp_sq_counter);
 
       core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_wqes);
-      __threadfence_system();
       // Ring doorbell every iteration (dbr_val comes from PostWrite or signal WQE)
-      RingIbgdaDoorbell<PrvdType>(*wq, dbr_val);
-      __threadfence_system();
+      core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
       const uint32_t expectedCqes = isLastChunk ? 2u : 1u;
       __hip_atomic_fetch_add(&cq->needConsIdx, expectedCqes, __ATOMIC_RELAXED,
@@ -1106,6 +1337,234 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernel<application::TransportTy
     }
     turns = __ballot(need_turn);
   }
+}
+
+typedef struct mlx5_wqe_ctrl_seg __attribute__((__aligned__(8))) ibgda_ctrl_seg_t;
+
+inline __device__ void ShmemPutMemNbiSignalThreadOpKernelMlx5Impl(
+                                                                    const application::SymmMemObjPtr dest,
+                                                                    size_t destOffset,
+                                                                    const application::SymmMemObjPtr source,
+                                                                    size_t sourceOffset,
+                                                                    size_t bytes,
+                                                                    const application::SymmMemObjPtr signalDest,
+                                                                    size_t signalDestOffset,
+                                                                    uint64_t signalValue,
+                                                                    int pe,
+                                                                    int qpId
+                                                                  ) {
+  GpuStates* globalGpuStates = GetGlobalGpuStatesPtr();
+  application::RdmaEndpoint* ep = globalGpuStates->rdmaEndpoints;
+  int epIndex = pe * globalGpuStates->numQpPerPe + (qpId % globalGpuStates->numQpPerPe);   
+  core::WorkQueueHandle* wq = &ep[epIndex].wqHandle;
+
+
+  uint32_t qpn = ep[epIndex].handle.qpn;
+
+  uint32_t lkey = source->lkey;
+  uint32_t rkey = dest->peerRkeys[pe];
+  uintptr_t laddr = reinterpret_cast<uintptr_t>(source->localPtr) + sourceOffset;
+  uintptr_t raddr = dest->peerPtrs[pe] + destOffset;
+
+
+  uint32_t warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, 2, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+  uint32_t wqeNum = wq->sqWqeNum;
+  uint32_t wqeIdx = warp_sq_counter & (wqeNum - 1); 
+
+  uintptr_t wqeAddr = reinterpret_cast<uintptr_t>(wq->sqAddr) + (wqeIdx << MLX5_SEND_WQE_SHIFT);
+
+  mlx5_wqe_ctrl_seg* wqeCtrlSeg = reinterpret_cast<mlx5_wqe_ctrl_seg*>(wqeAddr);
+  wqeCtrlSeg->opmod_idx_opcode = HTOBE32(((warp_sq_counter & 0xffff) << 8) | MLX5_OPCODE_RDMA_WRITE);
+  wqeCtrlSeg->qpn_ds = HTOBE32((qpn << 8) | 3);
+  wqeCtrlSeg->fm_ce_se = 0;
+
+  mlx5_wqe_raddr_seg* wqeRaddrSeg = reinterpret_cast<mlx5_wqe_raddr_seg*>(wqeAddr + sizeof(mlx5_wqe_ctrl_seg));
+  wqeRaddrSeg->raddr = HTOBE64(raddr);
+  wqeRaddrSeg->rkey = HTOBE32(rkey);
+
+  mlx5_wqe_data_seg* wqeDataSeg = reinterpret_cast<mlx5_wqe_data_seg*>(wqeAddr + sizeof(mlx5_wqe_ctrl_seg) + sizeof(mlx5_wqe_raddr_seg));
+  wqeDataSeg->byte_count = HTOBE32(bytes);
+  wqeDataSeg->addr = HTOBE64(laddr);
+  wqeDataSeg->lkey = HTOBE32(lkey);
+
+  // ================================= 写入 原子加 的 WQE ==================================
+  uintptr_t signalRaddr = signalDest->peerPtrs[pe] + signalDestOffset;
+  uint32_t  signalRkey = signalDest->peerRkeys[pe];
+
+  core::IbufHandle* ibuf = &ep[epIndex].atomicIbuf;
+
+  wqeIdx = (warp_sq_counter + 1) & (wqeNum - 1);  // 原子加 实际写入槽位
+  void* atomicWqeAddr = reinterpret_cast<char*>(wq->sqAddr) + (wqeIdx << MLX5_SEND_WQE_SHIFT);
+
+  wqeCtrlSeg = reinterpret_cast<mlx5_wqe_ctrl_seg*>(atomicWqeAddr);
+  wqeRaddrSeg = reinterpret_cast<mlx5_wqe_raddr_seg*>(reinterpret_cast<char*>(atomicWqeAddr) +
+                                                sizeof(mlx5_wqe_ctrl_seg));
+  struct mlx5_wqe_atomic_seg* wqeAtomicSeg = reinterpret_cast<mlx5_wqe_atomic_seg*>(reinterpret_cast<char*>(atomicWqeAddr) +
+                                                sizeof(mlx5_wqe_ctrl_seg) + sizeof(mlx5_wqe_raddr_seg));
+  wqeDataSeg = reinterpret_cast<mlx5_wqe_data_seg*>(reinterpret_cast<char*>(atomicWqeAddr) +
+                                                sizeof(mlx5_wqe_ctrl_seg) + sizeof(mlx5_wqe_raddr_seg) + sizeof(mlx5_wqe_atomic_seg));
+
+  uint64_t data = *static_cast<uint64_t*>(&signalValue);
+  uint64_t cmp  = *static_cast<uint64_t*>(&signalValue);
+
+  wqeCtrlSeg->opmod_idx_opcode = HTOBE32((((warp_sq_counter + 1) & 0xffff) << 8) | MLX5_OPCODE_ATOMIC_FA);
+  wqeCtrlSeg->qpn_ds = HTOBE32((qpn << 8) | 4);
+  // wqeCtrlSeg->fm_ce_se = MLX5_WQE_CTRL_CQ_UPDATE;
+  wqeCtrlSeg->fm_ce_se = 0;
+
+  wqeRaddrSeg->raddr = HTOBE64(signalRaddr);
+  wqeRaddrSeg->rkey = HTOBE32(signalRkey);
+  wqeRaddrSeg->reserved = 0;
+
+  wqeAtomicSeg->swap_add = HTOBE64(data);
+  wqeAtomicSeg->compare = HTOBE64(cmp);
+
+  wqeDataSeg->byte_count = HTOBE32(8);
+  wqeDataSeg->addr = HTOBE64(ibuf->addr);
+  wqeDataSeg->lkey = HTOBE32(ibuf->lkey);
+
+  uint64_t dbr_val = reinterpret_cast<uint64_t*>(wqeCtrlSeg)[0];
+
+  __threadfence_system();
+
+  uint64_t db_touched{0};
+  do {
+    db_touched = __hip_atomic_load(&wq->dbTouchIdx, __ATOMIC_RELAXED,
+                                   __HIP_MEMORY_SCOPE_AGENT);
+  } while (db_touched != warp_sq_counter);
+
+  __hip_atomic_store(
+                    reinterpret_cast<uint32_t*>(wq->dbrRecAddr) + MLX5_SND_DBR,
+                    HTOBE32((warp_sq_counter + 2) & 0xffff),
+                    __ATOMIC_SEQ_CST,
+                    __HIP_MEMORY_SCOPE_SYSTEM);
+  __threadfence_system();
+
+  if (wq->gpuHdpReg != nullptr) {
+    __hip_atomic_store(wq->gpuHdpReg, static_cast<uint32_t>(0x1), __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    volatile uint32_t hdpFlushReadback =
+        __hip_atomic_load(wq->gpuHdpReg, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    (void)hdpFlushReadback;
+  }
+  __threadfence_system();
+  __hip_atomic_store(reinterpret_cast<uint64_t*>(wq->dbrAddr), dbr_val, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+  __threadfence_system();
+  __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + 2, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+
+}
+
+#ifdef MORI_ENABLE_SHCA
+inline __device__ void ShmemPutMemNbiSignalThreadOpKernelShcaImpl(
+    const application::SymmMemObjPtr dest, size_t destOffset,
+    const application::SymmMemObjPtr source, size_t sourceOffset, size_t bytes,
+    const application::SymmMemObjPtr signalDest, size_t signalDestOffset, uint64_t signalValue,
+    int pe, int qpId) {
+
+  GpuStates* globalGpuStates = GetGlobalGpuStatesPtr();
+  application::RdmaEndpoint* ep = globalGpuStates->rdmaEndpoints;
+  const int epIndex = pe * globalGpuStates->numQpPerPe + (qpId % globalGpuStates->numQpPerPe);
+  core::WorkQueueHandle* wq = &ep[epIndex].wqHandle;
+
+  const uint32_t qpn = ep[epIndex].handle.qpn;
+
+  uint32_t lkey = source->lkey;
+  uint32_t rkey = dest->peerRkeys[pe];
+  uintptr_t laddr = reinterpret_cast<uintptr_t>(source->localPtr) + sourceOffset;
+  uintptr_t raddr = dest->peerPtrs[pe] + destOffset;
+
+  uint32_t warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, 2, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+  wq->outstandingWqe[warp_sq_counter % OUTSTANDING_TABLE_SIZE] = warp_sq_counter;
+  wq->outstandingWqe[(warp_sq_counter + 1) % OUTSTANDING_TABLE_SIZE] = warp_sq_counter + 1;
+
+  const uint32_t writeCtrl0 = static_cast<uint32_t>(SHCA_OPCODE_RDMA_WRITE) |
+                              ((warp_sq_counter & 0xffffu) << 8);
+  const uint32_t writeCtrl1 = ((qpn & 0x00ffffffu) << 8) | 3u;
+  auto* writeWqe = reinterpret_cast<uint4*>(ShcaWqe(*wq, warp_sq_counter));
+  writeWqe[0] = uint4{writeCtrl0, writeCtrl1, 0u, 0u};
+  writeWqe[1] = uint4{static_cast<uint32_t>(raddr), static_cast<uint32_t>(raddr >> 32), rkey, 0u};
+  writeWqe[2] = uint4{static_cast<uint32_t>(bytes), lkey, static_cast<uint32_t>(laddr),
+                       static_cast<uint32_t>(laddr >> 32)};
+
+  uintptr_t signalRaddr = signalDest->peerPtrs[pe] + signalDestOffset;
+  uint32_t  signalRkey = signalDest->peerRkeys[pe];
+  core::IbufHandle* ibuf = &ep[epIndex].atomicIbuf;
+  const uint32_t atomicCounter = warp_sq_counter + 1;
+  const uint32_t atomicCtrl0 = static_cast<uint32_t>(SHCA_OPCODE_ATOMIC_FA) |
+                               ((atomicCounter & 0xffffu) << 8);
+  const uint32_t atomicCtrl1 = ((qpn & 0x00ffffffu) << 8) | 4u;
+  auto* atomicWqe = reinterpret_cast<uint4*>(ShcaWqe(*wq, atomicCounter));
+  atomicWqe[0] = uint4{atomicCtrl0, atomicCtrl1, 0u, 0u};
+  atomicWqe[1] = uint4{static_cast<uint32_t>(signalRaddr),
+                        static_cast<uint32_t>(signalRaddr >> 32), signalRkey, 0u};
+  atomicWqe[2] = uint4{static_cast<uint32_t>(signalValue),
+                        static_cast<uint32_t>(signalValue >> 32), 0u, 0u};
+  atomicWqe[3] = uint4{8u, ibuf->lkey, static_cast<uint32_t>(ibuf->addr),
+                        static_cast<uint32_t>(ibuf->addr >> 32)};
+
+  const uint64_t dbr_val = static_cast<uint64_t>(atomicCtrl0) |
+                           (static_cast<uint64_t>(atomicCtrl1) << 32);
+
+  __threadfence_system();
+  ShcaWaitForDbTouch(*wq, warp_sq_counter, qpn, 2);
+
+  __hip_atomic_store(reinterpret_cast<uint32_t*>(wq->dbrRecAddr) + 1,
+                     (warp_sq_counter + 2) & 0xffff,
+                     __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+
+  __threadfence_system();
+
+  if (wq->gpuHdpReg != nullptr) {
+    __hip_atomic_store(wq->gpuHdpReg, static_cast<uint32_t>(0x1), __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    volatile uint32_t hdpFlushReadback =
+        __hip_atomic_load(wq->gpuHdpReg, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    (void)hdpFlushReadback;
+  }
+  __threadfence_system();
+  __hip_atomic_store(reinterpret_cast<uint64_t*>(wq->dbrAddr), dbr_val, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+  __threadfence_system();
+
+  __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + 2,
+                     __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+}
+#endif
+
+inline __device__ void ShmemPutMemNbiSignalThreadOpKernel(
+                                                            const application::SymmMemObjPtr dest,
+                                                            size_t destOffset,
+                                                            const application::SymmMemObjPtr source,
+                                                            size_t sourceOffset,
+                                                            size_t bytes,
+                                                            const application::SymmMemObjPtr signalDest,
+                                                            size_t signalDestOffset,
+                                                            uint64_t signalValue,
+                                                            int pe,
+                                                            int qpId
+                                                          ) {
+  if constexpr (DISPATCH_MLX5 == 1) {     
+    ShmemPutMemNbiSignalThreadOpKernelMlx5Impl(
+                                                dest,
+                                                destOffset,
+                                                source,
+                                                sourceOffset,
+                                                bytes,
+                                                signalDest,
+                                                signalDestOffset,
+                                                signalValue,
+                                                pe,
+                                                qpId
+                                              );
+#ifdef MORI_ENABLE_SHCA
+  } else if constexpr (DISPATCH_SHCA == 1) {
+    ShmemPutMemNbiSignalThreadOpKernelShcaImpl(
+        dest, destOffset, source, sourceOffset, bytes, signalDest, signalDestOffset, signalValue,
+        pe, qpId);
+#endif
+  } else {
+    DISPATCH_PROVIDER_TYPE_COMPILE_TIME_WITH_BOOL(
+        ShmemPutMemNbiSignalThreadKernelImpl, true, dest, destOffset, source, sourceOffset, bytes,
+        signalDest, signalDestOffset, signalValue, core::AMO_ADD, pe, qpId);
+  }
+
 }
 
 template <core::ProviderType PrvdType, bool onlyOneSignal = true>
@@ -1220,7 +1679,7 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernelImpl(
   uint32_t warp_msntbl_counter = 0, warp_psn_counter = 0;
   uint32_t my_sq_counter = 0, my_msntbl_counter = 0, my_psn_counter = 0;
 
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     if (is_leader) {
       warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, num_active_lanes, __ATOMIC_RELAXED,
                                                __HIP_MEMORY_SCOPE_AGENT);
@@ -1263,7 +1722,7 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernelImpl(
     ShmemQuietThreadKernelImpl<PrvdType>(pe, qpId);
   }
 
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     wq->outstandingWqe[my_sq_counter % OUTSTANDING_TABLE_SIZE] = my_sq_counter;
   } else if constexpr (PrvdType == core::ProviderType::BNXT) {
     wq->outstandingWqe[my_sq_counter % wq->sqWqeNum] = my_sq_counter;
@@ -1272,7 +1731,7 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernelImpl(
   }
 
   uint64_t dbr_val;
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     dbr_val =
         core::PostAtomic<PrvdType>(*wq, my_sq_counter, my_sq_counter, my_sq_counter, is_leader, qpn,
                                    laddr, lkey, raddr, rkey, val, val, bytes, amoType);
@@ -1294,8 +1753,7 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernelImpl(
     } while (db_touched != warp_sq_counter);
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
-    __threadfence_system();
-    RingIbgdaDoorbell<PrvdType>(*wq, dbr_val);
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
     __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -1332,6 +1790,184 @@ inline __device__ void ShmemAtomicSizeNonFetchWarpKernelImpl(const application::
   if (laneId == 0) {
     ShmemAtomicSizeNonFetchThreadKernelImpl<PrvdType>(dest, destOffset, val, bytes, amoType, pe,
                                                       qpId);
+  }
+}
+
+inline __device__ void ShmemAtomicUint64NonFetchThreadOpKernelMlx5Impl(
+                                                              const application::SymmMemObjPtr dest,
+                                                              size_t destOffset,
+                                                              uint64_t signalValue,
+                                                              int pe,
+                                                              int qpId
+                                                            ) {
+
+  GpuStates* globalGpuStates = GetGlobalGpuStatesPtr();
+  application::RdmaEndpoint* ep = globalGpuStates->rdmaEndpoints;
+  int epIndex = pe * globalGpuStates->numQpPerPe + (qpId % globalGpuStates->numQpPerPe);
+  core::WorkQueueHandle* wq = &ep[epIndex].wqHandle;
+  uint32_t qpn = ep[epIndex].handle.qpn;
+  core::IbufHandle* ibuf = &ep[epIndex].atomicIbuf;
+
+  uintptr_t signalRaddr = dest->peerPtrs[pe] + destOffset;
+  uint32_t  signalRkey  = dest->peerRkeys[pe];
+
+  uintptr_t laddr = ibuf->addr;
+  uintptr_t lkey = ibuf->lkey;
+
+  uint32_t warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+  uint32_t wqeNum = wq->sqWqeNum;
+  uint32_t wqeIdx = (warp_sq_counter) & (wqeNum - 1);
+
+  void* atomicWqeAddr = reinterpret_cast<char*>(wq->sqAddr) + (wqeIdx << MLX5_SEND_WQE_SHIFT);
+
+
+  mlx5_wqe_ctrl_seg* wqeCtrlSeg = reinterpret_cast<mlx5_wqe_ctrl_seg*>(atomicWqeAddr);
+
+  mlx5_wqe_raddr_seg* wqeRaddrSeg = reinterpret_cast<mlx5_wqe_raddr_seg*>(reinterpret_cast<char*>(atomicWqeAddr) +
+                                                sizeof(mlx5_wqe_ctrl_seg));
+
+  struct mlx5_wqe_atomic_seg* wqeAtomicSeg = reinterpret_cast<mlx5_wqe_atomic_seg*>(reinterpret_cast<char*>(atomicWqeAddr) +
+                                                sizeof(mlx5_wqe_ctrl_seg) + sizeof(mlx5_wqe_raddr_seg));
+
+  mlx5_wqe_data_seg* wqeDataSeg = reinterpret_cast<mlx5_wqe_data_seg*>(reinterpret_cast<char*>(atomicWqeAddr) +
+                                                sizeof(mlx5_wqe_ctrl_seg) + sizeof(mlx5_wqe_raddr_seg) + sizeof(mlx5_wqe_atomic_seg));
+
+  wqeCtrlSeg->opmod_idx_opcode = HTOBE32((((warp_sq_counter) & 0xffff) << 8) | MLX5_OPCODE_ATOMIC_FA);
+  wqeCtrlSeg->qpn_ds = HTOBE32((qpn << 8) | 4);
+  // wqeCtrlSeg->fm_ce_se = MLX5_WQE_CTRL_CQ_UPDATE;
+  wqeCtrlSeg->fm_ce_se = 0;
+
+  wqeRaddrSeg->raddr = HTOBE64(signalRaddr);
+  wqeRaddrSeg->rkey = HTOBE32(signalRkey);
+  wqeRaddrSeg->reserved = 0;
+
+  wqeAtomicSeg->swap_add = HTOBE64(signalValue);
+  // wqeAtomicSeg->compare = HTOBE64(signalValue);
+
+  wqeDataSeg->byte_count = HTOBE32(8);
+  wqeDataSeg->addr = HTOBE64(laddr);
+  wqeDataSeg->lkey = HTOBE32(lkey);
+
+  uint64_t dbr_val = reinterpret_cast<uint64_t*>(wqeCtrlSeg)[0];
+
+  __threadfence_system();
+
+  uint64_t db_touched{0};
+  do {
+    db_touched = __hip_atomic_load(&wq->dbTouchIdx, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+  } while (db_touched != warp_sq_counter);
+
+  __hip_atomic_store(
+                    reinterpret_cast<uint32_t*>(wq->dbrRecAddr) + MLX5_SND_DBR,
+                    HTOBE32((warp_sq_counter + 1) & 0xffff),
+                    __ATOMIC_SEQ_CST,
+                    __HIP_MEMORY_SCOPE_SYSTEM);
+  __threadfence_system();
+
+  if (wq->gpuHdpReg != nullptr) {
+    __hip_atomic_store(wq->gpuHdpReg, static_cast<uint32_t>(0x1), __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    volatile uint32_t hdpFlushReadback =
+        __hip_atomic_load(wq->gpuHdpReg, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    (void)hdpFlushReadback;
+  }
+  __threadfence_system();
+  __hip_atomic_store(reinterpret_cast<uint64_t*>(wq->dbrAddr), dbr_val, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+  __threadfence_system();
+
+  __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+  __threadfence_system();
+}
+
+
+
+#ifdef MORI_ENABLE_SHCA
+inline __device__ void ShmemAtomicUint64NonFetchThreadOpKernelSHCAImpl(
+                                                              const application::SymmMemObjPtr dest,
+                                                              size_t destOffset,
+                                                              uint64_t signalValue,
+                                                              int pe,
+                                                              int qpId
+                                                            ) {
+  GpuStates* globalGpuStates = GetGlobalGpuStatesPtr();
+  application::RdmaEndpoint* ep = globalGpuStates->rdmaEndpoints;
+  int epIndex = pe * globalGpuStates->numQpPerPe + (qpId % globalGpuStates->numQpPerPe);
+  core::WorkQueueHandle* wq = &ep[epIndex].wqHandle;
+  uint32_t qpn = ep[epIndex].handle.qpn;
+  core::IbufHandle* ibuf = &ep[epIndex].atomicIbuf;
+
+  uintptr_t raddr = dest->peerPtrs[pe] + destOffset;
+  uint32_t rkey = dest->peerRkeys[pe];
+
+  uint32_t warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+  wq->outstandingWqe[warp_sq_counter % OUTSTANDING_TABLE_SIZE] = warp_sq_counter;
+
+  const uint32_t ctrl0 = static_cast<uint32_t>(SHCA_OPCODE_ATOMIC_FA) |
+                         ((warp_sq_counter & 0xffffu) << 8);
+  const uint32_t ctrl1 = ((qpn & 0x00ffffffu) << 8) | 4u;
+  auto* wqe = reinterpret_cast<uint4*>(ShcaWqe(*wq, warp_sq_counter));
+  wqe[0] = uint4{ctrl0, ctrl1, 0u, 0u};
+  wqe[1] = uint4{static_cast<uint32_t>(raddr), static_cast<uint32_t>(raddr >> 32), rkey, 0u};
+  wqe[2] = uint4{static_cast<uint32_t>(signalValue), static_cast<uint32_t>(signalValue >> 32),
+                  0u, 0u};
+  wqe[3] = uint4{8u, ibuf->lkey, static_cast<uint32_t>(ibuf->addr),
+                  static_cast<uint32_t>(ibuf->addr >> 32)};
+
+  const uint64_t dbr_val = static_cast<uint64_t>(ctrl0) |
+                           (static_cast<uint64_t>(ctrl1) << 32);
+
+  __threadfence_system();
+  ShcaWaitForDbTouch(*wq, warp_sq_counter, qpn, 3);
+
+  __hip_atomic_store(reinterpret_cast<uint32_t*>(wq->dbrRecAddr) + 1,
+                     (warp_sq_counter + 1) & 0xffff,
+                     __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+
+  __threadfence_system();
+  if (wq->gpuHdpReg != nullptr) {
+    __hip_atomic_store(wq->gpuHdpReg, static_cast<uint32_t>(0x1), __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    volatile uint32_t hdpFlushReadback =
+        __hip_atomic_load(wq->gpuHdpReg, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    (void)hdpFlushReadback;
+  }
+  __threadfence_system();
+  __hip_atomic_store(reinterpret_cast<uint64_t*>(wq->dbrAddr), dbr_val, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+  __threadfence_system();
+
+  __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + 1,
+                     __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
+}
+#endif
+
+
+inline __device__ void ShmemAtomicUint64NonFetchThreadOpKernel(
+                                                                const application::SymmMemObjPtr dest,
+                                                                size_t destOffset,
+                                                                uint64_t signalValue,
+                                                                int pe,
+                                                                int qpId
+                                                              ) {
+
+  if constexpr (DISPATCH_MLX5 == 1) {     
+    ShmemAtomicUint64NonFetchThreadOpKernelMlx5Impl(
+                                                      dest,
+                                                      destOffset,
+                                                      signalValue,
+                                                      pe,
+                                                      qpId
+                                                    );
+#ifdef MORI_ENABLE_SHCA
+ } else if constexpr (DISPATCH_SHCA == 1) {
+    ShmemAtomicUint64NonFetchThreadOpKernelSHCAImpl(
+                                                      dest,
+                                                      destOffset,
+                                                      signalValue,
+                                                      pe,
+                                                      qpId
+                                                    );
+#endif
+ } else {
+    DISPATCH_PROVIDER_TYPE_COMPILE_TIME(ShmemAtomicSizeNonFetchThreadKernelImpl, dest, destOffset,
+                                        &signalValue, sizeof(signalValue), core::AMO_ADD, pe, qpId);
   }
 }
 
@@ -1411,7 +2047,7 @@ inline __device__ T ShmemAtomicTypeFetchThreadKernelImpl(const application::Symm
   uint32_t warp_msntbl_counter = 0, warp_psn_counter = 0;
   uint32_t my_sq_counter = 0, my_msntbl_counter = 0, my_psn_counter = 0;
 
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     if (is_leader) {
       warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, num_active_lanes, __ATOMIC_RELAXED,
                                                __HIP_MEMORY_SCOPE_AGENT);
@@ -1454,7 +2090,7 @@ inline __device__ T ShmemAtomicTypeFetchThreadKernelImpl(const application::Symm
     ShmemQuietThreadKernelImpl<PrvdType>(pe, qpId);
   }
 
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     wq->outstandingWqe[my_sq_counter % OUTSTANDING_TABLE_SIZE] = my_sq_counter;
   } else if constexpr (PrvdType == core::ProviderType::BNXT) {
     wq->outstandingWqe[my_sq_counter % wq->sqWqeNum] = my_sq_counter;
@@ -1463,7 +2099,7 @@ inline __device__ T ShmemAtomicTypeFetchThreadKernelImpl(const application::Symm
   }
 
   uint64_t dbr_val;
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     dbr_val =
         core::PostAtomic<PrvdType>(*wq, my_sq_counter, my_sq_counter, my_sq_counter, is_leader, qpn,
                                    laddr, lkey, raddr, rkey, val, compare, bytes, amoType);
@@ -1485,8 +2121,7 @@ inline __device__ T ShmemAtomicTypeFetchThreadKernelImpl(const application::Symm
     } while (db_touched != warp_sq_counter);
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
-    __threadfence_system();
-    RingIbgdaDoorbell<PrvdType>(*wq, dbr_val);
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
     __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -1675,7 +2310,7 @@ inline __device__ void ShmemPutMemNbiThreadKernelAddrImpl(const void* dest, cons
       psnCnt = (transfer_size + wq->mtuSize - 1) / wq->mtuSize;
     }
     if (is_leader) {
-      if constexpr (PrvdType == core::ProviderType::MLX5) {
+      if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
         warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, num_active_lanes, __ATOMIC_RELAXED,
                                                  __HIP_MEMORY_SCOPE_AGENT);
       } else if constexpr (PrvdType == core::ProviderType::BNXT) {
@@ -1693,7 +2328,7 @@ inline __device__ void ShmemPutMemNbiThreadKernelAddrImpl(const void* dest, cons
       }
     }
     warp_sq_counter = __shfl(warp_sq_counter, leader_phys_lane_id);
-    if constexpr (PrvdType == core::ProviderType::MLX5) {
+    if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
       my_sq_counter = warp_sq_counter + my_logical_lane_id;
     } else if constexpr (PrvdType == core::ProviderType::BNXT) {
       warp_msntbl_counter = __shfl(warp_msntbl_counter, leader_phys_lane_id);
@@ -1723,7 +2358,7 @@ inline __device__ void ShmemPutMemNbiThreadKernelAddrImpl(const void* dest, cons
 
     // Post RDMA write for this chunk
     uint64_t dbr_val;
-    if constexpr (PrvdType == core::ProviderType::MLX5) {
+    if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
       wq->outstandingWqe[my_sq_counter % OUTSTANDING_TABLE_SIZE] = my_sq_counter;
       dbr_val =
           core::PostWrite<PrvdType>(*wq, my_sq_counter, my_sq_counter, my_sq_counter, is_leader,
@@ -1750,9 +2385,7 @@ inline __device__ void ShmemPutMemNbiThreadKernelAddrImpl(const void* dest, cons
       } while (db_touched != warp_sq_counter);
 
       core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
-      __threadfence_system();
-      RingIbgdaDoorbell<PrvdType>(*wq, dbr_val);
-      __threadfence_system();
+      core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
       __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
       __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -1841,7 +2474,7 @@ inline __device__ void ShmemPutSizeImmNbiThreadKernelAddrImpl(const void* dest, 
   uint32_t warp_msntbl_counter{0}, warp_psn_counter{0};
   uint32_t my_sq_counter{0}, my_msntbl_counter{0}, my_psn_counter{0};
 
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     if (is_leader) {
       warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, num_active_lanes, __ATOMIC_RELAXED,
                                                __HIP_MEMORY_SCOPE_AGENT);
@@ -1887,7 +2520,7 @@ inline __device__ void ShmemPutSizeImmNbiThreadKernelAddrImpl(const void* dest, 
   }
 
   uint64_t dbr_val;
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     wq->outstandingWqe[my_sq_counter % OUTSTANDING_TABLE_SIZE] = my_sq_counter;
     dbr_val = core::PostWriteInline<PrvdType>(*wq, my_sq_counter, my_sq_counter, my_sq_counter,
                                               is_leader, qpn, val, raddr, rkey, bytes);
@@ -1910,9 +2543,7 @@ inline __device__ void ShmemPutSizeImmNbiThreadKernelAddrImpl(const void* dest, 
     } while (db_touched != warp_sq_counter);
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
-    // __threadfence_system();
-    RingIbgdaDoorbell<PrvdType>(*wq, dbr_val);
-    // __threadfence_system();
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
     __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -2043,7 +2674,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelAddrImpl(
       psnCnt = (transfer_size + wq->mtuSize - 1) / wq->mtuSize;
     }
     if (is_leader) {
-      if constexpr (PrvdType == core::ProviderType::MLX5) {
+      if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
         warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, num_wqes, __ATOMIC_RELAXED,
                                                  __HIP_MEMORY_SCOPE_AGENT);
       } else if constexpr (PrvdType == core::ProviderType::BNXT) {
@@ -2064,7 +2695,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelAddrImpl(
       }
     }
     warp_sq_counter = __shfl(warp_sq_counter, leader_phys_lane_id);
-    if constexpr (PrvdType == core::ProviderType::MLX5) {
+    if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
       my_sq_counter = warp_sq_counter +
                       (isLastChunk && !onlyOneSignal ? my_logical_lane_id * 2 : my_logical_lane_id);
     } else if constexpr (PrvdType == core::ProviderType::BNXT) {
@@ -2101,7 +2732,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelAddrImpl(
 
     // Post RDMA write for this chunk
     uint64_t dbr_val;
-    if constexpr (PrvdType == core::ProviderType::MLX5) {
+    if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
       wq->outstandingWqe[my_sq_counter % OUTSTANDING_TABLE_SIZE] = my_sq_counter;
       dbr_val = core::PostWrite<PrvdType>(*wq, my_sq_counter, my_sq_counter, my_sq_counter, false,
                                           qpn, srcAddr, lkey, raddr, rkey, transfer_size);
@@ -2123,7 +2754,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelAddrImpl(
         // TODO: not support masked atomic yet, use write inline for now
         bool should_signal = onlyOneSignal ? is_leader : true;
         if (should_signal) {
-          if constexpr (PrvdType == core::ProviderType::MLX5) {
+          if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
             wq->outstandingWqe[(my_sq_counter + 1) % OUTSTANDING_TABLE_SIZE] = my_sq_counter + 1;
             dbr_val = core::PostWriteInline<PrvdType>(
                 *wq, my_sq_counter + 1, my_sq_counter + 1, my_sq_counter + 1, is_leader, qpn,
@@ -2145,7 +2776,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelAddrImpl(
         core::IbufHandle* ibuf = &ep[epIndex].atomicIbuf;
         bool should_signal = onlyOneSignal ? is_leader : true;
         if (should_signal) {
-          if constexpr (PrvdType == core::ProviderType::MLX5) {
+          if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
             wq->outstandingWqe[(my_sq_counter + 1) % OUTSTANDING_TABLE_SIZE] = my_sq_counter + 1;
             dbr_val = core::PostAtomic<PrvdType>(
                 *wq, my_sq_counter + 1, my_sq_counter + 1, my_sq_counter + 1, is_leader, qpn,
@@ -2178,9 +2809,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelAddrImpl(
       } while (db_touched != warp_sq_counter);
 
       core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_wqes);
-      __threadfence_system();
-      RingIbgdaDoorbell<PrvdType>(*wq, dbr_val);
-      __threadfence_system();
+      core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
       __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
       __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_wqes, __ATOMIC_RELAXED,
@@ -2326,7 +2955,7 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernelAddrImpl(const void* d
   uint32_t warp_msntbl_counter = 0, warp_psn_counter = 0;
   uint32_t my_sq_counter = 0, my_msntbl_counter = 0, my_psn_counter = 0;
 
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     if (is_leader) {
       warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, num_active_lanes, __ATOMIC_RELAXED,
                                                __HIP_MEMORY_SCOPE_AGENT);
@@ -2369,7 +2998,7 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernelAddrImpl(const void* d
     ShmemQuietThreadKernelImpl<PrvdType>(pe, qpId);
   }
 
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     wq->outstandingWqe[my_sq_counter % OUTSTANDING_TABLE_SIZE] = my_sq_counter;
   } else if constexpr (PrvdType == core::ProviderType::BNXT) {
     wq->outstandingWqe[my_sq_counter % wq->sqWqeNum] = my_sq_counter;
@@ -2378,7 +3007,7 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernelAddrImpl(const void* d
   }
 
   uint64_t dbr_val;
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     dbr_val =
         core::PostAtomic<PrvdType>(*wq, my_sq_counter, my_sq_counter, my_sq_counter, is_leader, qpn,
                                    laddr, lkey, raddr, rkey, val, val, bytes, amoType);
@@ -2400,8 +3029,7 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernelAddrImpl(const void* d
     } while (db_touched != warp_sq_counter);
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
-    __threadfence_system();
-    RingIbgdaDoorbell<PrvdType>(*wq, dbr_val);
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
     __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -2482,7 +3110,7 @@ inline __device__ T ShmemAtomicTypeFetchThreadKernelAddrImpl(const void* dest, v
   uint32_t warp_msntbl_counter = 0, warp_psn_counter = 0;
   uint32_t my_sq_counter = 0, my_msntbl_counter = 0, my_psn_counter = 0;
 
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     if (is_leader) {
       warp_sq_counter = __hip_atomic_fetch_add(&wq->postIdx, num_active_lanes, __ATOMIC_RELAXED,
                                                __HIP_MEMORY_SCOPE_AGENT);
@@ -2525,7 +3153,7 @@ inline __device__ T ShmemAtomicTypeFetchThreadKernelAddrImpl(const void* dest, v
     ShmemQuietThreadKernelImpl<PrvdType>(pe, qpId);
   }
 
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     wq->outstandingWqe[my_sq_counter % OUTSTANDING_TABLE_SIZE] = my_sq_counter;
   } else if constexpr (PrvdType == core::ProviderType::BNXT) {
     wq->outstandingWqe[my_sq_counter % wq->sqWqeNum] = my_sq_counter;
@@ -2534,7 +3162,7 @@ inline __device__ T ShmemAtomicTypeFetchThreadKernelAddrImpl(const void* dest, v
   }
 
   uint64_t dbr_val;
-  if constexpr (PrvdType == core::ProviderType::MLX5) {
+  if constexpr (PrvdType == core::ProviderType::MLX5 || PrvdType == core::ProviderType::SHCA) {
     dbr_val =
         core::PostAtomic<PrvdType>(*wq, my_sq_counter, my_sq_counter, my_sq_counter, is_leader, qpn,
                                    laddr, lkey, raddr, rkey, val, compare, bytes, amoType);
@@ -2556,8 +3184,7 @@ inline __device__ T ShmemAtomicTypeFetchThreadKernelAddrImpl(const void* dest, v
     } while (db_touched != warp_sq_counter);
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
-    __threadfence_system();
-    RingIbgdaDoorbell<PrvdType>(*wq, dbr_val);
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
     __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,

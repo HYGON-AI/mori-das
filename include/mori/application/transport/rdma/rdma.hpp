@@ -53,6 +53,7 @@ enum class RdmaDeviceVendorId : uint32_t {
   Mellanox = 0x02c9,
   Broadcom = 0x14E4,
   Pensando = 0x1dd8,
+  Hygon = 0x1cb8,
 };
 
 template <typename T>
@@ -60,6 +61,8 @@ RdmaDeviceVendorId ToRdmaDeviceVendorId(T v) {
   switch (v) {
     case static_cast<T>(RdmaDeviceVendorId::Mellanox):
       return RdmaDeviceVendorId::Mellanox;
+    case static_cast<T>(RdmaDeviceVendorId::Hygon):
+      return RdmaDeviceVendorId::Hygon;
     default:
       return RdmaDeviceVendorId::Unknown;
   }
@@ -176,6 +179,8 @@ struct RdmaEndpoint {
       return core::ProviderType::BNXT;
     } else if (vendorId == RdmaDeviceVendorId::Pensando) {
       return core::ProviderType::PSD;
+    } else if (vendorId == RdmaDeviceVendorId::Hygon) {
+      return core::ProviderType::SHCA;
     } else {
       printf("unknown vendorId %u", static_cast<uint32_t>(vendorId));
       assert(false);

@@ -626,6 +626,14 @@ inline __device__ void RingDoorbell<ProviderType::BNXT>(void* dbrAddr, uint64_t 
 }
 
 template <>
+inline __device__ void RingDoorbell<ProviderType::BNXT>(
+    WorkQueueHandle& wq, uint64_t dbrVal) {
+  __threadfence_system();
+  RingDoorbell<ProviderType::BNXT>(wq.dbrAddr, dbrVal);
+  __threadfence_system();
+}
+
+template <>
 inline __device__ void UpdateDbrAndRingDbSend<ProviderType::BNXT>(void* dbrRecAddr, uint32_t wqeIdx,
                                                                   void* dbrAddr, uint64_t dbrVal,
                                                                   uint32_t* lockVar) {

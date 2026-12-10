@@ -30,7 +30,6 @@ add_library(
   bootstrap/socket_bootstrap.cpp
   bootstrap/local_bootstrap.cpp
   transport/rdma/rdma.cpp
-  transport/rdma/providers/mlx5/mlx5.cpp
   transport/rdma/providers/bnxt/bnxt.cpp
   transport/rdma/providers/ionic/ionic.cpp
   transport/rdma/providers/ibverbs/ibverbs.cpp
@@ -45,6 +44,21 @@ add_library(
   topology/node.cpp
   topology/pci.cpp
   topology/system.cpp)
+
+if(USE_MLX5)
+  target_sources(mori_application PRIVATE transport/rdma/providers/mlx5/mlx5.cpp)
+endif()
+
+if(USE_SHCA)
+  find_path(MORI_SHCA_INCLUDE_DIR NAMES infiniband/shca_dv.h REQUIRED)
+  find_library(MORI_SHCA_LIBRARY NAMES shca REQUIRED)
+  if(NOT EXISTS "${MORI_SHCA_INCLUDE_DIR}/infiniband/shca_ifc.h")
+    message(FATAL_ERROR "USE_SHCA=ON requires infiniband/shca_ifc.h in ${MORI_SHCA_INCLUDE_DIR}")
+  endif()
+  target_sources(mori_application PRIVATE transport/rdma/providers/shca/shca.cpp)
+  target_include_directories(mori_application PUBLIC "${MORI_SHCA_INCLUDE_DIR}")
+  target_link_libraries(mori_application "${MORI_SHCA_LIBRARY}")
+endif()
 
 target_include_directories(mori_application PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_include_directories(mori_application PUBLIC ${CMAKE_SOURCE_DIR})

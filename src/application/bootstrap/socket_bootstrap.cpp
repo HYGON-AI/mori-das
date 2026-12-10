@@ -32,6 +32,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cerrno>
 #include <chrono>
 #include <cstring>
 #include <iostream>
@@ -505,50 +506,45 @@ bool SocketBootstrapNetwork::ListenSocket(Socket& sock) {
   return true;
 }
 
-bool SocketBootstrapNetwork::ConnectSocket(Socket& sock, const SocketAddress& addr) {
-  if (sock.state != SocketStateInitialized) return false;
+namespace {
+
+constexpr int kConnectTimeoutMs = 5000;
+constexpr auto kRegistrationRetryInterval = std::chrono::milliseconds(10);
+
+int ConnectSocketWithTimeout(Socket& sock, const SocketAddress& addr, int timeout_ms) {
+  if (sock.state != SocketStateInitialized) return EINVAL;
 
   memcpy(&sock.addr, &addr, sizeof(SocketAddress));
+  const socklen_t addr_len =
+      (addr.sa.sa_family == AF_INET) ? sizeof(sockaddr_in) : sizeof(sockaddr_in6);
 
-  int addr_len =
-      (addr.sa.sa_family == AF_INET) ? sizeof(struct sockaddr_in) : sizeof(struct sockaddr_in6);
+  const int flags = fcntl(sock.fd, F_GETFL, 0);
+  if (flags == -1 || fcntl(sock.fd, F_SETFL, flags | O_NONBLOCK) == -1) return errno;
 
-  // Set socket to non-blocking mode for timeout handling
-  int flags = fcntl(sock.fd, F_GETFL, 0);
-  fcntl(sock.fd, F_SETFL, flags | O_NONBLOCK);
+  if (connect(sock.fd, &addr.sa, addr_len) == -1) {
+    if (errno != EINPROGRESS) return errno;
 
-  int result = connect(sock.fd, &addr.sa, addr_len);
+    pollfd pfd{sock.fd, POLLOUT, 0};
+    const int ready = poll(&pfd, 1, timeout_ms);
+    if (ready < 0) return errno;
+    if (ready == 0) return ETIMEDOUT;
 
-  if (result == -1 && errno != EINPROGRESS) {
-    return false;
-  }
-
-  if (result == 0) {
-    // Connected immediately
-    sock.state = SocketStateConnected;
-  } else {
-    // Wait for connection with timeout
-    struct pollfd pfd;
-    pfd.fd = sock.fd;
-    pfd.events = POLLOUT;
-
-    if (poll(&pfd, 1, 5000) <= 0) {  // 5 second timeout
-      return false;
-    }
-
-    int error;
+    int error = 0;
     socklen_t len = sizeof(error);
-    if (getsockopt(sock.fd, SOL_SOCKET, SO_ERROR, &error, &len) == -1 || error != 0) {
-      return false;
-    }
-
-    sock.state = SocketStateConnected;
+    if (getsockopt(sock.fd, SOL_SOCKET, SO_ERROR, &error, &len) == -1) return errno;
+    if (error != 0) return error;
   }
 
-  // Restore blocking mode
-  fcntl(sock.fd, F_SETFL, flags);
+  // Data exchange expects a blocking socket.
+  if (fcntl(sock.fd, F_SETFL, flags) == -1) return errno;
+  sock.state = SocketStateConnected;
+  return 0;
+}
 
-  return true;
+}  // namespace
+
+bool SocketBootstrapNetwork::ConnectSocket(Socket& sock, const SocketAddress& addr) {
+  return ConnectSocketWithTimeout(sock, addr, kConnectTimeoutMs) == 0;
 }
 
 bool SocketBootstrapNetwork::AcceptSocket(Socket& listen_sock, Socket& client_sock) {
@@ -622,6 +618,7 @@ bool SocketBootstrapNetwork::SetupCommunicationRing() {
 
   // Exchange peer addresses using "phone home" protocol
   if (!PhoneHomeProtocol()) {
+    CloseSocket(listen_socket_);
     return false;
   }
 
@@ -742,19 +739,37 @@ bool SocketBootstrapNetwork::PhoneHomeProtocol() {
     CloseSocket(root_listen_socket);
 
   } else {
-    // Non-root rank: connect once, send info, then receive addresses
     SocketAddress root_addr;
     ExtractAddressFromUniqueId(unique_id_, root_addr);
 
-    // Add small delay to ensure root is listening
-    std::this_thread::sleep_for(std::chrono::milliseconds(100));
-
+    // The UniqueId can arrive before rank 0 starts listening. Reopen the socket
+    // after transient failures and share one deadline across all attempts.
+    using Clock = std::chrono::steady_clock;
+    const auto deadline = Clock::now() + std::chrono::milliseconds(kConnectTimeoutMs);
     Socket sock;
-    if (!InitializeSocket(sock)) {
-      return false;
-    }
+    int error = ETIMEDOUT;
+    int attempts = 0;
+    while (true) {
+      const auto remaining =
+          std::chrono::duration_cast<std::chrono::milliseconds>(deadline - Clock::now());
+      if (remaining.count() <= 0) break;
+      if (!InitializeSocket(sock)) {
+        error = errno;
+        break;
+      }
 
-    if (!ConnectSocket(sock, root_addr)) {
+      ++attempts;
+      error = ConnectSocketWithTimeout(sock, root_addr, static_cast<int>(remaining.count()));
+      if (error == 0) break;
+      CloseSocket(sock);
+
+      if (error != ECONNREFUSED && error != ETIMEDOUT && error != EINTR) break;
+      std::this_thread::sleep_until(
+          std::min(deadline, Clock::now() + kRegistrationRetryInterval));
+    }
+    if (error != 0) {
+      MORI_APP_ERROR("Rank {} failed to connect to bootstrap root {} after {} attempts (errno={})",
+                     localRank, AddressToString(root_addr), attempts, error);
       return false;
     }
 

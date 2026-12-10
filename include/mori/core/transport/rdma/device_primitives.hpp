@@ -162,6 +162,11 @@ template <ProviderType PrvdType>
 inline __device__ void RingDoorbell(void* dbr_addr, uint64_t dbr_val);
 
 template <ProviderType PrvdType>
+inline __device__ void RingDoorbell(WorkQueueHandle& wq, uint64_t dbr_val) {
+  RingDoorbell<PrvdType>(wq.dbrAddr, dbr_val);
+}
+
+template <ProviderType PrvdType>
 inline __device__ void UpdateDbrAndRingDbSend(void* dbrRecAddr, uint32_t wqeIdx, void* dbrAddr,
                                               uint64_t dbrVal, uint32_t* lockVar);
 

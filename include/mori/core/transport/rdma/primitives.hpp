@@ -39,6 +39,8 @@ enum ProviderType {
   PSD = 3,
   // Ib verbs
   IBVERBS = 4,
+  // Hygon direct verbs
+  SHCA = 5,
 };
 
 typedef enum {
@@ -94,7 +96,10 @@ struct WorkQueueHandle {
   bool color;
   uint64_t sq_dbval{0};
   uint64_t rq_dbval{0};
+  uint64_t dbrAddrShadow{0};
   uint32_t* gpuHdpReg{nullptr};
+  uint32_t fwbBufSize{0};
+  uint32_t providerFlags{0};
 };
 
 struct CompletionQueueHandle {

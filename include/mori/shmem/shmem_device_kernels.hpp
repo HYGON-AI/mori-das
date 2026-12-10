@@ -104,6 +104,16 @@ inline __device__ void ShmemPutMemNbiThreadKernel(const application::SymmMemObjP
                                                   size_t sourceOffset, size_t bytes, int pe,
                                                   int qpId = 0);
 
+inline __device__ void ShmemPutMemNbiThreadKernelOp(
+                                                    const application::SymmMemObjPtr dest,
+                                                    size_t destOffset,
+                                                    const application::SymmMemObjPtr source,
+                                                    size_t sourceOffset,
+                                                    size_t bytes,
+                                                    int pe,
+                                                    int qpId = 0
+                                                    );
+
 template <application::TransportType TsptType>
 inline __device__ void ShmemPutMemNbiWarpKernel(const application::SymmMemObjPtr dest,
                                                 size_t destOffset,
@@ -127,6 +137,12 @@ template <application::TransportType TsptType>
 inline __device__ void ShmemPutSizeImmNbiWarpKernel(const application::SymmMemObjPtr dest,
                                                     size_t destOffset, void* val, size_t bytes,
                                                     int pe, int qpId = 0);
+
+inline __device__ void ShmemPutMemNbiSignalThreadOpKernel(
+    const application::SymmMemObjPtr dest, size_t destOffset,
+    const application::SymmMemObjPtr source, size_t sourceOffset, size_t bytes,
+    const application::SymmMemObjPtr signalDest, size_t signalDestOffset, uint64_t signalValue,
+    int pe, int qpId = 0);
 
 template <application::TransportType TsptType, bool onlyOneSignal = true>
 inline __device__ void ShmemPutMemNbiSignalThreadKernel(
@@ -154,6 +170,14 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernel(const application::Sy
                                                            size_t destOffset, void* val,
                                                            size_t bytes, core::atomicType amoType,
                                                            int pe, int qpId = 0);
+
+inline __device__ void ShmemAtomicUint64NonFetchThreadOpKernel(
+                                                                const application::SymmMemObjPtr dest,
+                                                                size_t destOffset,
+                                                                uint64_t signalValue,
+                                                                int pe,
+                                                                int qpId = 0
+                                                            );
 
 template <application::TransportType TsptType>
 inline __device__ void ShmemAtomicSizeNonFetchWarpKernel(const application::SymmMemObjPtr dest,
