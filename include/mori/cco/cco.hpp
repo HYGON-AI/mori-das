@@ -35,6 +35,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mori/build_config.hpp"
+
 // HIP/host compatibility shim — keeps this header self-contained (no
 // <hip/hip_runtime.h>). Device/kernel TUs use clang AMDGCN builtins directly;
 // __device__/__host__ are #ifndef-guarded attribute macros so the header
@@ -77,19 +79,24 @@ struct RdmaEndpointDevice;  // ccoIbgdaContext::endpoints (pointer)
 // Opaque HIP typedef, replicated so ccoComm can name it without the ROCm header.
 struct ihipMemGenericAllocationHandle;
 typedef struct ihipMemGenericAllocationHandle* hipMemGenericAllocationHandle_t;
-// Fabric handle — 64-byte opaque token for cross-process sharing.
+// Fabric handle — opaque token for cross-process sharing.
 // Intentionally a separate type from hipMemFabricHandle_compat_t (hip_compat.hpp)
 // so this header stays self-contained; the two are layout-compatible and
 // cco_init.cpp reinterpret_casts between them.
+#if MORI_USE_DTK
+struct alignas(uint32_t) ccoFabricHandle_t {
+  uint32_t handle[64];
+};
+static_assert(sizeof(ccoFabricHandle_t) == 256, "DTK fabric handle must be 256 bytes");
+#else
 struct ccoFabricHandle_t {
   unsigned char data[64];
 };
+#endif
 
 #ifndef BUILD_CCO_SDMA
 #define BUILD_CCO_SDMA 0
 #endif
-
-#include "mori/build_config.hpp"
 
 namespace mori {
 namespace cco {
@@ -847,6 +854,10 @@ struct ccoWindowHost {
   // mapped peer; WindowDeregister hipMemUnmap's the peer VA then
   // hipMemRelease's the handle to drop the cross-process refcount.
   std::vector<hipMemGenericAllocationHandle_t> peerImportedHandles;
+#if MORI_USE_DTK
+  // DTK keeps Fabric import tokens alive until all imported handles are released.
+  std::unique_ptr<std::vector<ccoFabricHandle_t>> hcuPeerFabricHandles;
+#endif
 };
 
 struct ccoComm {

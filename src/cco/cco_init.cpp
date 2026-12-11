@@ -42,6 +42,7 @@
 #include "mori/application/utils/check.hpp"
 #include "mori/application/utils/cpu_affinity.hpp"
 #include "mori/cco/cco.hpp"  // public, self-contained (opaque ccoComm fwd-decl); defines BUILD_CCO_SDMA
+#include "mori/cco/hcu_lsa_compat.hpp"
 #if BUILD_CCO_SDMA
 // The anvil (copy-engine) dependency is confined to this TU — pulled in only when
 // SDMA is compiled, so cco.hpp stays self-contained and anvil-free.
@@ -168,10 +169,18 @@ static_assert(static_cast<int>(CCO_PROVIDER_IBVERBS) ==
                   static_cast<int>(core::ProviderType::IBVERBS),
               "ccoProviderType drifted from core::ProviderType");
 
-// ccoFabricHandle_t (cco.hpp, self-contained) and hipMemFabricHandle_compat_t
-// (hip_compat.hpp) are both 64-byte PODs; guard layout compatibility.
-static_assert(sizeof(ccoFabricHandle_t) == sizeof(hipMemFabricHandle_compat_t),
-              "ccoFabricHandle_t / hipMemFabricHandle_compat_t size mismatch");
+// ccoFabricHandle_t (cco.hpp, self-contained) and the CCO HIP compatibility token
+// (hip_compat.hpp) must have the same ABI for bootstrap exchange.
+static_assert(sizeof(ccoFabricHandle_t) == sizeof(hipMemCcoFabricHandle_compat_t),
+              "ccoFabricHandle_t / hipMemCcoFabricHandle_compat_t size mismatch");
+#if MORI_USE_DTK
+static_assert(sizeof(ccoFabricHandle_t) == sizeof(hipFabricHandle_t),
+              "CCO / DTK native Fabric handle size mismatch");
+static_assert(alignof(ccoFabricHandle_t) >= alignof(hipFabricHandle_t),
+              "CCO Fabric handle alignment is insufficient for DTK");
+static_assert(static_cast<int>(hipMemHandleTypeFabric) == 0x8,
+              "DTK Fabric handle type ABI changed");
+#endif
 
 // Out-of-line dtor for the unique_ptr<HeapVAManager> member: ccoComm is defined
 // in cco.hpp with HeapVAManager only forward-declared, so its destruction must
@@ -183,13 +192,15 @@ static size_t AlignUp(size_t x, size_t align) { return (x + align - 1) & ~(align
 static constexpr size_t kMrPadThreshold = 2ULL << 30;
 static constexpr size_t kMrPadAlign = 2ULL << 20;
 
-// Symmetric-window VMM allocation type. Default = uncached (fine-grained),
-// matching mori-shmem's hipDeviceMallocUncached heap: P2P remote reads/writes
-// stay coherent over the fabric without coarse-grained L2 coherence handling.
-// Opt out with CCO_UNCACHED_WINDOW=0 (reverts to coarse-grained pinned memory).
+// Symmetric-window VMM allocation policy. DTK uses Pinned memory with the
+// mandatory hipDeviceMallocUncached create flag. AMD keeps the original
+// allocation-type selection, including CCO_UNCACHED_WINDOW=0.
 // MUST be used for BOTH the granularity query and the actual hipMemCreate so
 // the granularity matches the allocation.
 static hipMemAllocationType CcoWindowAllocType() {
+#if MORI_USE_DTK
+  return hipMemAllocationTypePinned;
+#else
   static const bool cached = [] {
     const char* e = getenv("CCO_UNCACHED_WINDOW");
     return e && atoi(e) == 0;
@@ -217,6 +228,7 @@ static hipMemAllocationType CcoWindowAllocType() {
       "hipMemAllocationTypeUncached; falling back to Pinned memory");
   return hipMemAllocationTypePinned;
 #endif
+#endif  // MORI_USE_DTK
 }
 
 // Local slot base = the VA where this rank's slice of the flat VA starts.
@@ -632,7 +644,7 @@ static int ccoCommCreateImpl(application::BootstrapNetwork* bootNet, size_t perR
   // (which require Unix socket + SCM_RIGHTS).
   {
     hipMemAllocationProp probeProp = {};
-    probeProp.type = hipMemAllocationTypePinned;
+    probeProp.type = CcoWindowAllocType();
     probeProp.requestedHandleType = hipMemHandleTypeFabricCompat;
     probeProp.location.type = hipMemLocationTypeDevice;
     probeProp.location.id = comm->hipDev;
@@ -645,9 +657,22 @@ static int ccoCommCreateImpl(application::BootstrapNetwork* bootNet, size_t perR
                                                          hipMemAllocationGranularityRecommended);
     if (probeErr == hipSuccess && probeGranularity > 0) {
       hipMemGenericAllocationHandle_t probeHandle = 0;
-      probeErr = hipMemCreate(&probeHandle, probeGranularity, &probeProp, 0);
+      size_t probeAllocSize = probeGranularity;
+#if MORI_USE_DTK
+      if (!hcu::EffectiveFabricGranularity(probeGranularity, &probeAllocSize)) {
+        probeErr = hipErrorInvalidValue;
+      }
+#endif
       if (probeErr == hipSuccess) {
-        hipMemFabricHandle_compat_t probeFabric;
+#if MORI_USE_DTK
+        probeErr = hipMemCreate(&probeHandle, probeAllocSize, &probeProp,
+                                hipDeviceMallocUncached);
+#else
+        probeErr = hipMemCreate(&probeHandle, probeAllocSize, &probeProp, 0);
+#endif
+      }
+      if (probeErr == hipSuccess) {
+        hipMemCcoFabricHandle_compat_t probeFabric;
         probeErr = hipMemExportToShareableHandle(&probeFabric, probeHandle,
                                                  hipMemHandleTypeFabricCompat, 0);
         (void)hipMemRelease(probeHandle);
@@ -704,6 +729,16 @@ static int ccoCommCreateImpl(application::BootstrapNetwork* bootNet, size_t perR
     vmmProcessLock vmmLock;
     HIP_RUNTIME_CHECK(hipMemGetAllocationGranularity(&granularity, &allocProp,
                                                      hipMemAllocationGranularityRecommended));
+#if MORI_USE_DTK
+    if (comm->handleType == static_cast<int>(hipMemHandleTypeFabricCompat) &&
+        !hcu::EffectiveFabricGranularity(granularity, &granularity)) {
+      delete comm->ctx;
+      comm->bootNet->Finalize();
+      delete comm;
+      *outComm = nullptr;
+      return -1;
+    }
+#endif
     comm->vmmGranularity = granularity;
     HIP_RUNTIME_CHECK(hipMemAddressReserve(&comm->flatBase, totalVaSize, granularity, nullptr, 0));
   }
@@ -857,7 +892,11 @@ int ccoMemAlloc(ccoComm* comm, size_t size, void** outPtr) {
   void* localVa = reinterpret_cast<void*>(slotAddr);
   {
     vmmProcessLock vmmLock;
+#if MORI_USE_DTK
+    err = hipMemCreate(&physHandle, alignedSize, &allocProp, hipDeviceMallocUncached);
+#else
     err = hipMemCreate(&physHandle, alignedSize, &allocProp, 0);
+#endif
     if (err != hipSuccess) {
       MORI_SHMEM_ERROR("ccoMemAlloc: hipMemCreate failed: {} ({})", static_cast<int>(err),
                        hipGetErrorString(err));
@@ -1198,6 +1237,9 @@ int ccoWindowRegister(ccoComm* comm, void* ptr, size_t size, ccoWindow_t* outWin
   // P2P imported handles — collected during the exchange loop below,
   // ownership later transferred to ccoWindowHost so Deregister can release.
   std::vector<hipMemGenericAllocationHandle_t> p2pImportedHandles;
+#if MORI_USE_DTK
+  std::unique_ptr<std::vector<ccoFabricHandle_t>> hcuPeerFabricHandles;
+#endif
 
   // P2P: exchange handles with same-node peers and map their slots into
   // the LSA flat VA.
@@ -1306,11 +1348,17 @@ int ccoWindowRegister(ccoComm* comm, void* ptr, size_t size, ccoWindow_t* outWin
     };
 
     if (useFabric) {
-      // Fabric path: Allgather 64-byte fabric handles via the bootstrap
-      // network — no Unix sockets, no SCM_RIGHTS.
+      // Fabric path: Allgather opaque fabric handles via the bootstrap network
+      // — no Unix sockets, no SCM_RIGHTS.
+#if MORI_USE_DTK
+      hcuPeerFabricHandles.reset(new std::vector<ccoFabricHandle_t>(worldSize));
+      comm->bootNet->Allgather(&meta.fabricHandle, hcuPeerFabricHandles->data(),
+                               sizeof(ccoFabricHandle_t));
+#else
       std::vector<hipMemFabricHandle_compat_t> allFabricHandles(worldSize);
       comm->bootNet->Allgather(&meta.fabricHandle, allFabricHandles.data(),
                                sizeof(hipMemFabricHandle_compat_t));
+#endif
 
       for (int pe : p2pPeers) {
         hipMemGenericAllocationHandle_t importedHandle;
@@ -1320,8 +1368,14 @@ int ccoWindowRegister(ccoComm* comm, void* ptr, size_t size, ccoWindow_t* outWin
           // import vs map/setaccess across SPMT threads -> hipMemSetAccess
           // InvalidValue. #455 serialized map/setaccess but not import.
           vmmProcessLock vmmLock;
+#if MORI_USE_DTK
+          err = hipMemImportFromShareableHandle(&importedHandle,
+                                                &(*hcuPeerFabricHandles)[pe],
+                                                hipMemHandleTypeFabricCompat);
+#else
           err = hipMemImportFromShareableHandle(&importedHandle, &allFabricHandles[pe],
                                                 hipMemHandleTypeFabricCompat);
+#endif
         }
         if (err != hipSuccess) {
           MORI_SHMEM_ERROR("ccoWindowRegister: fabric import from PE {} failed: {}", pe,
@@ -1451,6 +1505,9 @@ int ccoWindowRegister(ccoComm* comm, void* ptr, size_t size, ccoWindow_t* outWin
   wh->devPtr = devPtr;
   wh->peerRkeys_gpu = peerRkeys_gpu;
   wh->peerImportedHandles = std::move(p2pImportedHandles);
+#if MORI_USE_DTK
+  wh->hcuPeerFabricHandles = std::move(hcuPeerFabricHandles);
+#endif
 
   if (comm->windowMrsEnabled) CcoWindowRegisterMr(comm, wh, useFabric, meta.shareFd);
 

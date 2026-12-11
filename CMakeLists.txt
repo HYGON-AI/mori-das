@@ -374,6 +374,9 @@ endif()
 if(BUILD_TESTS)
   enable_testing()
   add_subdirectory(tests/cpp)
+  if(MORI_USE_DTK)
+    add_subdirectory(hcu_test)
+  endif()
 endif()
 
 # ---------------------------------------------------------------------------

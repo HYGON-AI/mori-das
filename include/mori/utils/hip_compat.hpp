@@ -45,6 +45,7 @@
 
 #include "hip/hip_runtime_api.h"
 #include "hip/hip_version.h"
+#include "mori/build_config.hpp"
 
 /**
  * @brief Compatibility wrapper for hipMemImportFromShareableHandle
@@ -84,3 +85,12 @@ inline hipMemAllocationHandleType hipMemHandleTypeFabricCompat_value() {
   return MORI_MEM_HANDLE_TYPE_FABRIC;
 }
 static const hipMemAllocationHandleType hipMemHandleTypeFabricCompat = MORI_MEM_HANDLE_TYPE_FABRIC;
+
+// CCO uses DTK's native 256-byte Fabric token without changing the shared
+// 64-byte compatibility ABI consumed by other MORI components.
+#if MORI_USE_DTK
+#include "hip/hip_hsa_ext.h"
+typedef hipFabricHandle_t hipMemCcoFabricHandle_compat_t;
+#else
+typedef hipMemFabricHandle_compat_t hipMemCcoFabricHandle_compat_t;
+#endif
