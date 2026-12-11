@@ -6,7 +6,6 @@ from functools import partial
 from typing import Optional
 import os
 import sys
-import time
 
 import mori
 from utils import init_dist, bench, calc_diff, suppress_stdout_stderr
@@ -42,8 +41,8 @@ BF16_NATIVE_DISPATCH_KERNEL_COUNT = 3
 def profile_chunked_sync_kernels(fn, kernel_names=CHUNKED_SYNC_KERNELS, num_tests=30):
     """Profile one dispatch+combine iteration and return per-kernel seconds.
 
-    Unlike utils.bench_kineto, a missing or duplicated kernel name does not
-    abort the run: the entry becomes None and the caller reports it.  This
+    A missing or duplicated kernel name does not abort the run: the entry
+    becomes None and the caller reports it. This
     keeps a kernel rename from turning a bandwidth run into a hard failure.
     """
     debug = os.getenv('MORI_PROFILE_DEBUG', '0') not in ('', '0')
@@ -91,9 +90,6 @@ def profile_chunked_sync_kernels(fn, kernel_names=CHUNKED_SYNC_KERNELS, num_test
         durations.append(total_us / 1e6)
     return durations
 
-def env_flag(name: str, default: str = "0") -> bool:
-    return os.getenv(name, default).lower() not in ("", "0", "false", "off", "no")
-
 def init_mori_shmem_from_torch_group(group, default_group_name: str = "mori_ep_group") -> str:
     group_name = torch.distributed.distributed_c10d._get_process_group_name(group)
     if group_name == "None":
@@ -124,11 +120,6 @@ def init_mori_shmem_from_torch_group(group, default_group_name: str = "mori_ep_g
         flush=True,
     )
     return group_name
-
-def str_to_bool(value) -> bool:
-    if isinstance(value, bool):
-        return value
-    return str(value).lower() not in ("", "0", "false", "off", "no")
 
 def align_up(x, y):
     return (x + y - 1) // y * y
@@ -190,7 +181,6 @@ def test_main(
                 moriOp: mori.ops.EpDispatchCombineOp,
                 quant_type: str,
                 group_size: int,
-                combine_zero_copy: bool,
                 correctness_only: bool = False,
                 seed: int = 0):
 
@@ -677,7 +667,12 @@ def test_loop(rank: int, world_size: int, args: argparse.Namespace):
         raise ValueError(
             "InterNodeV1LLChunkedSync requires chunk_size == 32, got "
             f"{chunk_size}")
-    combine_mode = os.getenv("MORI_CHUNKED_SYNC_COMBINE_MODE", "l2_flush").strip().lower()
+    implementation_raw = os.getenv("MORI_CHUNKED_SYNC_IMPL")
+    implementation = 0 if implementation_raw is None else int(implementation_raw)
+    if implementation not in (0, 1, 2):
+        raise ValueError("MORI_CHUNKED_SYNC_IMPL must be 0, 1, or 2")
+    combine_mode_raw = os.getenv("MORI_CHUNKED_SYNC_COMBINE_MODE")
+    combine_mode = (combine_mode_raw or "l2_flush").strip().lower()
     valid_combine_modes = {"l2_flush", "copy_to_uncached", "uncached"}
     if combine_mode not in valid_combine_modes:
         raise ValueError(
@@ -694,7 +689,10 @@ def test_loop(rank: int, world_size: int, args: argparse.Namespace):
         print(
             f"[launch config rank={rank} local_rank={local_rank}] "
             f"chunk_size={chunk_size}, "
+            f"implementation={implementation}"
+            f"{' (library default)' if implementation_raw is None else ' (override)'}, "
             f"combine_mode={combine_mode}, combine_zero_copy={combine_zero_copy}, "
+            f"combine_source={'library default' if combine_mode_raw is None else 'override'}, "
             f"env: {env_desc}",
             flush=True,
         )
@@ -743,7 +741,6 @@ def test_loop(rank: int, world_size: int, args: argparse.Namespace):
                 moriOp,
                 quant_type,
                 group_size,
-                combine_zero_copy,
                 correctness_only=args.correctness_only,
                 seed=1)
 
@@ -752,7 +749,8 @@ def test_loop(rank: int, world_size: int, args: argparse.Namespace):
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description='Test the InterNodeV1LLChunkedSync standard MoE path')
+    parser = argparse.ArgumentParser(
+        description='Benchmark MORI InterNodeV1LLChunkedSync standard-MoE path')
     parser.add_argument('--num-tokens', type=int, default=128)
     parser.add_argument('--max-num-tokens', type=int, default=128,
                         help='Handle capacity. May be larger than --num-tokens to test partial chunks')
@@ -768,15 +766,6 @@ if __name__ == '__main__':
                         help='Group size for quantization. Set to 0 to auto-match hidden_dim (Per-Token layout)')
     parser.add_argument('--correctness-only', action='store_true',
                         help='Run structured and random correctness checks, then exit before benchmarks')
-    parser.add_argument('--combine-zero-copy', type=str_to_bool, default=False,
-                        help='Whether DeepGEMM writes directly into uncached combine input buffer')
-
-    parser.add_argument('--allow-mnnvl', action="store_true")
-    parser.add_argument('--disable-nvlink', action='store_true')
-    parser.add_argument("--pressure-test", action='store_true')
-    parser.add_argument("--shrink-test", action='store_true')
-    parser.add_argument('--use-logfmt', action='store_true')
-
     parser.add_argument('--rank', type=int, required=True, help='Rank of the current process')
     parser.add_argument('--world-size', type=int, required=True)
 

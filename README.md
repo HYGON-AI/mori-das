@@ -1,246 +1,337 @@
-<h1 align="center">MORI</h1>
+# MORI HCU 适配与优化版
 
-## News
+本项目基于开源项目 [ROCm/MORI](https://github.com/ROCm/mori) 进行 HCU 平台适配，
+面向 Hygon HCU，支持天龙 SHCA 与 Mellanox MLX5 双 RDMA 后端，补充构建工具链、
+RDMA Provider、MORI-SHMEM/IBGDA 通信能力和 MORI-EP 专属执行路径，并提供双机
+16 卡正确性与性能测试工具。
 
-- **[2026/02]** 🔥 MORI powers AMD's WideEP and PD disaggregation in SemiAnalysis InferenceX v2 benchmark ([PR](https://github.com/SemiAnalysisAI/InferenceX/pull/348), [InferenceX](https://inferencex.semianalysis.com/), [blog](https://newsletter.semianalysis.com/p/inferencex-v2-nvidia-blackwell-vs)).
-- **[2026/01]** 🔥 MORI-EP and MORI-IO integrated into SGLang and vLLM for MoE Expert Parallelism and PD Disaggregation on AMD GPUs ([sglang & MORI-EP](https://github.com/sgl-project/sglang/pull/14797), [sglang & MORI-IO](https://github.com/sgl-project/sglang/pull/14626), [vllm & MORI-EP](https://github.com/vllm-project/vllm/pull/28664), [vllm & MORI-IO](https://github.com/vllm-project/vllm/pull/29304)).
-- **[2025/12]** MORI adds support for AMD's AINIC (Pollara) with SOTA performance ([AINIC & MORI-EP](https://github.com/ROCm/mori/pull/119), [AINIC & MORI-IO](https://github.com/ROCm/mori/pull/113)).
-- **[2025/09]** MORI-EP now seamlessly scales to 64 GPUs with SOTA performance ([multiple optimizations](https://github.com/ROCm/mori/pull/128), [multi-QP support](https://github.com/ROCm/mori/pull/108), [low-latency kernel](https://github.com/ROCm/mori/pull/105)).
-- **[2025/09]** MORI adds Broadcom BNXT (Thor2) IBGDA support ([PR](https://github.com/ROCm/mori/pull/64)).
+项目继续遵循上游 MORI 的模块化设计和 [MIT License](LICENSE)。本分支不是一个
+与 MORI 无关的重新实现；上游通用能力持续保留，HCU/RDMA 相关修改以 Provider、
+条件编译选项和独立 kernel type 接入，便于后续与上游版本同步。
 
-## Introduction
+## MORI-EP 跨节点 低延迟性能概览
 
-<img src="docs/mori_arch_20250819_v0.png">
+测试环境为双机 16 卡 `gfx936 + SHCA + EP16`，采用 INT8 per-token Dispatch、
+BF16 Combine 和 Graph50×3 测量协议（模拟实际模型 cuda_graph 执行）。以下为 128 tokens/rank 的端到端结果,其余详细对比结果及测试标准见下文：
 
-**MORI** (**Mo**dular **R**DMA **I**nterface) is a **bottom-up, modular, and composable framework** for building high-performance communication applications with a strong focus on **RDMA + GPU integration**. Inspired by the role of MLIR in compiler infrastructure, MORI provides reusable and extensible building blocks that make it **easier for developers to adopt advanced techniques** such as IBGDA (Infiniband GPUDirect Async) and GDS (GPUDirect Storage).
+| 模型配置（hidden / top-k / experts） | DeepEP E2E | MORI E2E | MORI 加速比 |
+|---|---:|---:|---:|
+| 7168 / 8 / 256 | 510.32 ± 0.54 µs | **480.04 ± 1.00 µs** | **1.063×** |
+| 4096 / 6 / 256 | 316.52 ± 0.59 µs | **300.05 ± 0.40 µs** | **1.055×** |
 
-To help developers get started quickly, MORI also includes a suite of optimized libraries—**MORI-EP** (MoE dispatch & combine kernels), **MORI-IO** (p2p communication for KVCache transfer), and **MORI-CCL** (collective communication)—that deliver out-of-the-box performance, with support for AMD `Pensando DSC`, Broadcom `Thor2`, and NVIDIA Mellanox `ConnectX-7` NICs.
+MORI `InterNodeV1LLChunkedSync` 独立三轮测试中，128 tokens/rank 的 E2E 时延为
+**496.25 ± 4.02 µs**，逻辑带宽为 **44.87 ± 0.36 GB/s**。
 
-Feature summary:
-- Applications
-    - MORI-EP: intra and inter-node dispatch/combine kernels with SOTA performance.
-    - MORI-IO: point-to-point communication library with ultra-low overhead
-    - MORI-CCL: lightweight and flexible collective communication library designed for highly customized use cases such as latency-sensitive or resource-constrained environment
-- Framework
-    - High-performance building blocks for IBGDA / P2P and more​
-    - Modular & composable components for developing communication applications, such as transport management, topology detection and etc.
-    - Shmem-style APIs
-    - C++ level APIs
-    - Python level APIs
+> 注：该性能数据取 最慢 Rank Dispatch+Combine cuda_graph  时间，且后续基于 MORI1.2.5 继续性能优化
 
-## Benchmarks
+## 主要特性
 
-### MORI-EP
+- 支持 HCU `gfx936`、`gfx938`、`gfx946` 构建目标；
+- 支持 SHCA 与 MLX5 双 RDMA 后端；
+- 新增天龙 SHCA Host/Device RDMA Provider，并完成 MLX5 的 HCU 兼容修正；
+- 适配 MORI-SHMEM 的 SHCA/MLX5 GPU-initiated RDMA/IBGDA 路径；
+- 适配 MORI-EP 双节点 Dispatch/Combine；
+- 提供 Standard MoE 风格的 Python/C++ Dispatch/Combine 接口；
+- 新增 HCU 专属 `InterNodeV1LLChunkedSync` 独立执行路径；
+- 支持 BF16 Dispatch，以及 INT8/FP8 量化 Dispatch；
+- 支持 INT8 per-token Dispatch、BF16 Combine 的双机 EP16 场景；
+- 提供 MORI 单独调优测试，以及与 DeepEP 对齐输入和计时口径的对比测试。
 
-Benchmark result on DeepSeek V3 model configurations:
+## 与上游 MORI 的关系
 
-**Bandwidth Performance**
+本项目基于上游 MORI 进行 HCU 平台适配与专项优化，保留 Application、MORI-SHMEM、
+MORI-EP、MORI-IO 和 Python API 等主体结构，并新增以下能力：
 
-4096 tokens per batch, 7168 hidden, top-8 experts, FP8 dispatching and BF16 combining
+- HCU 构建目标以及 DTK/HIP 工具链适配；
+- HCU 数据类型、设备链接、内存模型和同步语义适配；
+- MLX5、天龙 SHCA 两类 RDMA 后端支持；
+- HCU `InterNodeV1LLChunkedSync` 独立执行路径；
+- 面向双机 16 卡低延迟 MoE 通信场景的测试与性能优化。
 
-<table>
-  <tr>
-    <th>Hardware</th>
-    <th>Kernels</th>
-    <th>Dispatch XGMI</th>
-    <th>Dispatch RDMA</th>
-    <th>Combine XGMI</th>
-    <th>Combine RDMA</th>
-  </tr>
-  <tr>
-    <td rowspan="3">MI300X + CX7</td>
-    <td>EP8</td>
-    <td>307 GB/s</td><td>x</td><td>330 GB/s</td><td>x</td>
-  </tr>
-  <tr>
-    <td>EP16-V1</td>
-    <td>171 GB/s</td><td>52 GB/s</td><td>219 GB/s</td><td>67 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP32-V1</td>
-    <td>103 GB/s*</td><td>57 GB/s*</td><td>91 GB/s*</td><td>50 GB/s*</td>
-  </tr>
-  <tr>
-    <td rowspan="3">MI355X + AINIC</td>
-    <td>EP8</td>
-    <td>345 GB/s</td><td>x</td><td>420 GB/s</td><td>x</td>
-  </tr>
-  <tr>
-    <td>EP16-V1</td>
-    <td>179 GB/s</td><td>54 GB/s</td><td>234 GB/s</td><td>71 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP32-V1</td>
-    <td>85 GB/s</td><td>46 GB/s</td><td>110 GB/s</td><td>61 GB/s</td>
-  </tr>
-</table>
+## MORI 0.1 已适配组件
 
-**Latency Performance**
+| 官方组件 | 上游定位 | HCU 适配进度 |
+|---|---|---|
+| MORI-EP | MoE Expert Parallel Dispatch/Combine 通信库 | 支持 `InterNodeV1LL` 的 HCU 运行，并新增 HCU 专属 `InterNodeV1LLChunkedSync` 执行路径 |
+| MORI-SHMEM | 提供 OpenSHMEM 风格接口及 GPU-initiated RDMA 通信能力 | 支持基于天龙 SHCA 和 MLX5 两类 RDMA 后端的 IBGDA 通信 |
+| MORI-IO | 面向 KV Cache 传输的点对点通信库 | HCU 平台已有完成适配的 Mooncake 库提供同类能力，因此本项目暂不适配 MORI-IO |
+| MORI-CCL | 面向低延迟及定制场景的集合通信库 | 计划后续基于 MORI 1.2.5 版本开展 HCU 适配 |
 
-128 tokens per batch, 7168 hidden, top-8 experts, FP8 dispatching and BF16 combining
+> **说明：** MORI-SHMEM 支持天龙 SHCA 和 MLX5 两类 RDMA 后端。当前构建通过
+> `USE_SHCA=ON` 或 `USE_MLX5=ON` 在编译期选择其中一个后端，两个选项不能同时启用。
+> 本文双机测试及性能数据均基于 SHCA 后端。
 
-<table>
-  <tr>
-    <th>Hardware</th>
-    <th>Kernels</th>
-    <th>Dispatch Latency</th>
-    <th>Dispatch BW</th>
-    <th>Combine Latency</th>
-    <th>Combine BW</th>
-  </tr>
-  <tr>
-    <td rowspan="3">MI300X + CX7</td>
-    <td>EP8</td>
-    <td>35 us</td><td>134 GB/s</td><td>47 us</td><td>204 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP16-V1-LL</td>
-    <td>76 us</td><td>96 GB/s</td><td>122 us</td><td>121 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP32-V1-LL</td>
-    <td>157 us*</td><td>48 GB/s*</td><td>280 us*</td><td>55 GB/s*</td>
-  </tr>
-  <tr>
-    <td rowspan="3">MI355X + AINIC</td>
-    <td>EP8</td>
-    <td>31 us</td><td>142 GB/s</td><td>36 us</td><td>276 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP16-V1-LL</td>
-    <td>84 us</td><td>87 GB/s</td><td>108 us</td><td>139 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP32-V1-LL</td>
-    <td>152 us</td><td>45 GB/s</td><td>187 us</td><td>76 GB/s</td>
-  </tr>
-</table>
+## MORI 1.2.5 适配与开源进度
 
-\* Stale data from previous kernel version; updated numbers pending re-benchmarking.
+后续工作将基于 MORI 1.2.5 开展，当前规划及进度如下：
 
-### MORI-IO
+| 方向 | 适配与优化内容 | 当前进度 |
+|---|---|---|
+| MORI-CCO LSA | 适配 MORI-CCO LSA 路径 | 已完成，待开源 |
+| 超节点 IntraNode | 开发面向超节点场景的 IntraNode HCU 优化实现 | 已实现，待开源 |
+| MORI-CCO SDMA | 适配 MORI-CCO SDMA 路径 | 适配中 |
+| IBGDA | 适配 MORI-CCO 与 MORI-SHMEM 的 IBGDA 路径 | 适配中 |
+| EPv1 / EPv2 | 基于上述基础能力，开展 EPv1 和 EPv2 相关算子的 HCU 适配与性能优化 | 后续开展 |
 
-**NOTE**: This is the preview version of MORI-IO Benchmark performance, we will soon merge MORI-IO into main branch
+> **说明：** “已完成，待开源”表示相关实现已完成内部开发，但尚未纳入
+> 当前公开代码基线；相关功能、接口和性能数据以后续实际开源版本为准。
 
-Benchmark result on the following configurations:
-- Operation: GPU direct RDMA READ
-- Mode: pairwise
-- Number of consecutive Transfer: 128
-- Number of GPUs: 1
-- Hardware: MI300X + Thor2
+## HCU 专属执行路径
 
-```
-+--------------------------------------------------------------------------------------------------------+
-|                                            Initiator Rank 0                                            |
-+-------------+-----------+----------------+---------------+---------------+--------------+--------------+
-| MsgSize (B) | BatchSize | TotalSize (MB) | Max BW (GB/s) | Avg Bw (GB/s) | Min Lat (us) | Avg Lat (us) |
-+-------------+-----------+----------------+---------------+---------------+--------------+--------------+
-|      8      |    128    |      0.00      |      0.03     |      0.03     |    33.38     |    36.33     |
-|      16     |    128    |      0.00      |      0.06     |      0.06     |    34.09     |    36.35     |
-|      32     |    128    |      0.00      |      0.12     |      0.11     |    34.57     |    36.33     |
-|      64     |    128    |      0.01      |      0.24     |      0.23     |    33.62     |    36.33     |
-|     128     |    128    |      0.02      |      0.49     |      0.45     |    33.62     |    36.49     |
-|     256     |    128    |      0.03      |      0.94     |      0.89     |    34.81     |    36.99     |
-|     512     |    128    |      0.07      |      1.86     |      1.77     |    35.29     |    37.01     |
-|     1024    |    128    |      0.13      |      3.84     |      3.53     |    34.09     |    37.09     |
-|     2048    |    128    |      0.26      |      7.33     |      6.96     |    35.76     |    37.65     |
-|     4096    |    128    |      0.52      |     12.94     |     12.46     |    40.53     |    42.09     |
-|     8192    |    128    |      1.05      |     20.75     |     20.12     |    50.54     |    52.11     |
-|    16384    |    128    |      2.10      |     29.03     |     28.33     |    72.24     |    74.02     |
-|    32768    |    128    |      4.19      |     36.50     |     35.91     |    114.92    |    116.81    |
-|    65536    |    128    |      8.39      |     41.74     |     41.39     |    200.99    |    202.70    |
-|    131072   |    128    |     16.78      |     45.14     |     44.85     |    371.69    |    374.10    |
-|    262144   |    128    |     33.55      |     46.93     |     46.76     |    715.02    |    717.56    |
-|    524288   |    128    |     67.11      |     47.94     |     47.81     |   1399.99    |   1403.64    |
-|   1048576   |    128    |     134.22     |     48.44     |     48.32     |   2770.90    |   2777.76    |
-+-------------+-----------+----------------+---------------+---------------+--------------+--------------+
-```
+本项目新增 HCU 专属 `InterNodeV1LLChunkedSync` 执行路径，面向双机低延迟
+MoE Dispatch/Combine 场景优化。该路径作为独立 kernel type 接入，不替换上游
+`InterNodeV1LL`。
 
-- Session is a specific technique used in MORI-IO to reduce overhead
+设计、数据布局、可选实现和调优参数见
+[InterNodeV1LLChunkedSync 设计与使用说明](hcu_docs/INTER_NODE_V1_LL_CHUNKED_SYNC.md)；
+测试标准和性能数据见本文后续章节。
 
-## Hardware Support Matrix
+## 支持范围
 
-**GPU**
+### HCU 架构支持
 
-| | **MORI-EP** | **MORI-IO** | **MORI-SHMEM** |
-|---|:---:|:---:|:---:|
-| MI308X | ✅ | ✅ | ✅ |
-| MI300X | ✅ | ✅ | ✅ |
-| MI325X | ✅ | ✅ | ✅ |
-| MI355X | ✅ | ✅ | ✅ |
-| MI450X | 🚧 | 🚧 | 🚧 |
+| 架构 | 构建支持 | 验证状态 |
+|---|---|---|
+| `gfx936` | 已支持 | 已完成双机 16 卡正确性和性能验证 |
+| `gfx938` | 已支持 | 已完成运行验证，本文暂不发布同口径性能数据 |
+| `gfx946` | 已支持 | 尚未完成运行验证 |
 
-**NIC**
+### 数据类型支持
 
-| | **MORI-EP** | **MORI-IO** | **MORI-SHMEM** |
-|---|:---:|:---:|:---:|
-| Pollara | ✅ | ✅ | ✅ |
-| CX7 | ✅ | ✅ | ✅ |
-| Thor2 | ✅ | ✅ | ✅ |
-| Volcano | 🚧 | 🚧 | 🚧 |
+| 阶段 | 支持的数据类型 | 当前验证状态 |
+|---|---|---|
+| Dispatch | BF16 | 正确性路径可用，本文不发布性能数据 |
+| Dispatch | INT8 per-token | 已完成双机正确性和性能验证 |
+| Dispatch | FP8 | 本文不发布性能数据 |
+| Combine | BF16 | 已完成双机正确性和性能验证 |
 
-✅ Supported &emsp; 🚧 Under Development
+## 构建与安装
 
-## Installation
+### 前置条件
 
-### Prerequisites
+- Linux x86_64；
+- Python 3.10 或以上；
+- CMake 3.19 或以上；
+- HCU DTK/HIP 工具链；
+- 与 DTK 匹配的 PyTorch；
+- SHCA 或 MLX5 对应的用户态驱动、头文件和运行库；
+- 双机测试时需要可用的 Gloo/NCCL 控制面和 `/root/topo.config`。
 
-- pytorch:rocm >= 6.4.0
-- Linux packages: see packages in dockerfile
+### 获取源码
 
-Or build docker image with:
-```
-cd mori && docker build -t rocm/mori:dev -f docker/Dockerfile.dev .
-```
+从本项目的 HCU 适配仓库获取源码并下载依赖的子模块
 
-### Install with Python
-```
-# NOTE: for venv build, add --no-build-isolation at the end
-cd mori && pip install -r requirements-build.txt && git submodule update --init --recursive && pip3 install .
-```
+### 只编译 gfx936，并启用 Standard MoE
 
-### Test dispatch / combine
-```
-cd /path/to/mori
-export PYTHONPATH=/path/to/mori:$PYTHONPATH
+MORI 当前每个 wheel 选择一个 RDMA Provider。
 
-# Test correctness
-pytest tests/python/ops/
-
-# Benchmark performance
-python3 tests/python/ops/bench_dispatch_combine.py
-```
-
-### Test MORI-IO
-```
-cd /path/to/mori
-export PYTHONPATH=/path/to/mori:$PYTHONPATH
-
-# Test correctness
-pytest tests/python/io/
-
-# Benchmark performance
-# Run the following command on two nodes
-export GLOO_SOCKET_IFNAME=ens14np0
-torchrun --nnodes=2 --node_rank=0 --nproc_per_node=1 --master_addr="10.194.129.65" --master_port=1234 tests/python/io/benchmark.py --host="10.194.129.65" --enable-batch-transfer --enable-sess --buffer-size 32768 --transfer-batch-size 128
-```
-
-## Contribution Guide
-
-Welcome to MORI! We appreciate your interest in contributing. Whether you're fixing bugs, adding features, improving documentation, or sharing feedback, your contributions help make MORI better for everyone.
-
-### Code Quality
-
-MORI uses pre-commit hooks to maintain code quality. After cloning the repository:
+SHCA 构建：
 
 ```bash
-# Install and setup pre-commit
-pip install pre-commit
 cd /path/to/mori
-pre-commit install
 
-# Run on all files (first time)
-pre-commit run --all-files
+export MORI_GPU_ARCHS=gfx936
+export USE_SHCA=ON
+export USE_MLX5=OFF
+export ENABLE_STANDARD_MOE_ADAPT=ON
+export MORI_PYBUILD_DIR=build-standard-moe-shca
+
+python3 setup.py bdist_wheel --dist-dir dist-standard-moe-shca
 ```
 
-Pre-commit automatically checks code formatting, linting, license headers, and other quality checks on commit. To skip checks when necessary: `git commit --no-verify`
+MLX5 构建：
+
+```bash
+cd /path/to/mori
+
+export MORI_GPU_ARCHS=gfx936
+export USE_SHCA=OFF
+export USE_MLX5=ON
+export ENABLE_STANDARD_MOE_ADAPT=ON
+export MORI_PYBUILD_DIR=build-standard-moe-mlx5
+
+python3 setup.py bdist_wheel --dist-dir dist-standard-moe-mlx5
+```
+
+关键构建变量：
+
+| 变量 | 建议值 | 说明 |
+|---|---|---|
+| `MORI_GPU_ARCHS` | `gfx936` | 只生成 gfx936 目标代码 |
+| `USE_SHCA` | SHCA 构建为 `ON` | 编译天龙 SHCA Provider，当前默认值为 ON |
+| `USE_MLX5` | MLX5 构建为 `ON` | 编译 Mellanox MLX5 Provider；与 `USE_SHCA` 互斥 |
+| `ENABLE_STANDARD_MOE_ADAPT` | `ON` | 编译 Standard MoE 和 ChunkedSync 路径 |
+| `MORI_PYBUILD_DIR` | 使用后端独立目录 | 避免 SHCA 与 MLX5 构建产物相互覆盖 |
+| `CMAKE_BUILD_TYPE` | `Release` | 性能构建 |
+
+安装 wheel：
+
+```bash
+python3 -m pip install --force-reinstall --no-deps /path/to/mori-*.whl
+```
+
+双节点必须安装同一 wheel。建议安装前后记录 wheel SHA256：
+
+```bash
+sha256sum /path/to/mori-*.whl
+```
+
+## 运行环境
+
+两个后端共用：
+
+```bash
+export HSA_USE_SVM=0
+export HSA_FORCE_FINE_GRAIN_PCIE=1
+```
+
+SHCA：
+
+```bash
+export MORI_SHCA_DOORBELL_MODE=1
+export MORI_RDMA_DEVICES=shca_0,shca_1,shca_2,shca_3
+```
+
+MLX5：
+
+```bash
+unset MORI_SHCA_DOORBELL_MODE
+export MORI_RDMA_DEVICES=mlx5_0,mlx5_1  # 按实际设备名和拓扑调整
+```
+
+使用默认 ChunkedSync 路径时，不需要设置下面两个变量：
+
+```bash
+unset MORI_CHUNKED_SYNC_IMPL
+unset MORI_CHUNKED_SYNC_COMBINE_MODE
+```
+
+只有在做实现对照或问题诊断时才显式设置，并保证所有 rank 的取值一致。
+
+## 性能测试标准与结果
+
+### 测试基线
+
+| 项目 | 配置 |
+|---|---|
+| 测试日期 | 2026-12-10 |
+| 节点 | 2 个计算节点 |
+| HCU | 每节点 8 张 HCU，`gfx936`，共 16 rank |
+| 网卡 | 每节点 4 个天龙 SHCA 设备 |
+| 拓扑 | 每节点使用一致的 `topo.config` |
+| EP | EP16 |
+| 专家数 | 256 |
+| Dispatch / Combine | INT8 per-token / BF16 |
+| MORI kernel | `InterNodeV1LLChunkedSync` |
+| MORI 默认实现 | 单 Chunk、Dispatch 非 overlap、Combine `l2_flush` |
+| Python | CPython 3.10 |
+| MORI 版本 | `0.1.dev251+g26e02784d`，commit `26e02784d82825f42f8fa26666559aa9f49f239d` |
+| DeepEP 对比包 | `deep_ep_shca 1.1.1+das.opt1.dtk2604` |
+| DeepEP 源码基线 | commit `29cb937d91b278043b686b5f0c6dff848d5998c7` |
+
+本节全部实测数据来自 SHCA 环境，未提供 MLX5 的同口径对比数据。
+
+### 测试标准
+
+| 测试类别 | 测试目标 | 计时方式 | 集群统计 | 重复方式 |
+|---|---|---|---|---|
+| MORI ChunkedSync 独立测试 | 默认路径的 E2E、Dispatch、Combine 和逻辑带宽 | 50 次预热 + 50 次 GPU event 测量，丢弃第一个样本；分阶段数据来自独立 profiler | 每轮取 16 rank 最慢值 | 3 次独立进程启动，报告 `mean ± sample std` |
+| DeepEP/MORI 对齐对比 | 完整 Dispatch+Combine 端到端时延 | 50 组 D+C 捕获为一张 GPU Graph，每次总时长除以 50 | 每次 replay 取 16 rank 最慢值 | 同一进程内 replay 3 次，报告 `mean ± sample std` |
+
+两类测试使用不同的重复和计时协议，数值不应直接交叉对比。所有正式数据均要求：
+
+- 测试前两节点 16 张 HCU 无显存占用且利用率为 0；
+- 两节点进程均退出 0，rank 完整且正确性检查通过；
+- 对比测试中 DeepEP/MORI 的 input、routing 和 weights SHA256 一致；
+- 取集群最慢 rank，不使用最快 rank 或 16 rank 简单平均作为对外时延。
+
+### MORI ChunkedSync 独立测试数据
+
+配置：128 tokens/rank、hidden=7168、top-k=8、experts=256、EP16，使用
+`InterNodeV1LLChunkedSync` 默认实现、INT8 per-token Dispatch 和 BF16 Combine。
+表中为 3 次独立启动的最慢 rank 结果。
+
+| 指标 | 时延 | 逻辑带宽 |
+|---|---:|---:|
+| Dispatch | **220.38 ± 5.14 µs** | 34.43 ± 0.80 GB/s |
+| Combine | **319.89 ± 4.00 µs** | 45.90 ± 0.57 GB/s |
+| E2E Dispatch + Combine | **496.25 ± 4.02 µs** | 44.87 ± 0.36 GB/s |
+
+Dispatch/Combine 来自单独的逐 kernel profiler，E2E 来自 GPU event 测量，两者不能直接
+相加。带宽是按通信 payload 字节模型计算的 logical bandwidth，不是 NIC 物理带宽
+或实测 RDMA 线速。
+
+本文统一采用以下逻辑字节口径，以便与现有 MoE 通信测试结果对比：
+
+```text
+Dispatch bytes = tokens × top-k × (hidden + hidden / 128 × 4 + 16)
+Combine bytes  = tokens × top-k × hidden × 2
+E2E bytes      = Dispatch bytes + Combine bytes
+Logical BW     = bytes / latency
+```
+
+其中 Dispatch 按 1 byte 量化 payload、每 128 个 hidden 元素 4 bytes scale
+以及每次路由 16 bytes 元数据计算；Combine 按 BF16 payload 计算。该公式是
+本项目的 algorithmic/logical bandwidth 统计标准，不用于推导实际网卡
+传输字节数、协议开销或 RDMA 物理带宽。
+
+### 与 DeepEP 的端到端对比
+
+对比采用相同输入、routing、weights、INT8 per-token 和 BF16 Combine。每个 token
+配置将 50 组完整 Dispatch+Combine 捕获到一张 GPU Graph，正式 replay 3 次；每次
+Graph 总时长除以 50，再取 16 rank 最大值。表中为 3 个集群临界路径样本的
+`mean ± sample std`。加速比为 `DeepEP / MORI`，大于 1 表示 MORI 更快。
+
+#### 对比接口
+
+| 实现 | Dispatch | Combine | 关键配置 |
+|---|---|---|---|
+| DeepEP | `Buffer.low_latency_dispatch` | `Buffer.low_latency_combine` | `low_latency_mode=True`、`enable_combine_overlap=False`、`allow_mnnvl=False`、INT8 per-token（`quant_type=1`、`quant_group_size=0`）、`async_finish=False`、`return_recv_hook=False` |
+| MORI | `EpDispatchCombineOp.dispatch_standard_moe` | `EpDispatchCombineOp.combine_standard_moe` | `InterNodeV1LLChunkedSync`、`dispatch_quant_type=int8`、`chunk_size=32`、`combine_zero_copy=False` |
+
+DeepEP 和 MORI 均使用同一组 input、routing 和 weights；DeepEP 测试未启用异步完成
+或 receive hook。
+
+#### 运行环境变量
+
+| 范围 | 关键配置 |
+|---|---|
+| 共用 | `HSA_USE_SVM=0`、`HSA_FORCE_FINE_GRAIN_PCIE=1`、`NCCL_IB_DISABLE=1` |
+| DeepEP | 启用分层低延迟优化和 SHCA GDA；`ROCSHMEM_GDR_DISABLE_XDP=1`、`DEEPEP_ENABLE_LL_LAYERED_OPT=1`、`DEEPEP_LL_LAYERED_OPT_TOKEN_NUMS_THRESHOLD=0` |
+| MORI | `MORI_SHCA_DOORBELL_MODE=1`、`MORI_CHUNKED_SYNC_IMPL=0`、`MORI_CHUNKED_SYNC_COMBINE_MODE=l2_flush`、`MORI_EP_LAUNCH_CONFIG_MODE=MANUAL` |
+
+完整环境变量和节点启动命令见 [HCU 双机 16 卡性能测试复现指南](hcu_docs/HCU_BENCHMARK_REPRODUCTION.md)。
+本文 DeepEP/MORI 数值均使用 SHCA，不是 MLX5 对比。
+
+#### hidden=7168、top-k=8、experts=256
+
+| tokens/rank | DeepEP | MORI | MORI 加速比 |
+|---:|---:|---:|---:|
+| 1 | 88.46 ± 0.25 µs | 88.67 ± 0.42 µs | 0.998× |
+| 16 | 130.91 ± 0.28 µs | 124.52 ± 0.70 µs | 1.051× |
+| 32 | 188.39 ± 0.32 µs | 169.48 ± 0.62 µs | 1.112× |
+| 64 | 310.66 ± 0.53 µs | 274.29 ± 2.19 µs | 1.133× |
+| 128 | 510.32 ± 0.54 µs | 480.04 ± 1.00 µs | 1.063× |
+
+1 token 基本持平；16～128 token 下 MORI 快约 5.1%～13.3%。
+
+#### hidden=4096、top-k=6、experts=256
+
+| tokens/rank | DeepEP | MORI | MORI 加速比 |
+|---:|---:|---:|---:|
+| 1 | 80.27 ± 0.57 µs | 73.25 ± 0.42 µs | 1.096× |
+| 16 | 105.34 ± 1.01 µs | 92.91 ± 0.09 µs | 1.134× |
+| 32 | 131.49 ± 0.54 µs | 116.04 ± 0.68 µs | 1.133× |
+| 64 | 194.74 ± 0.41 µs | 178.52 ± 0.58 µs | 1.091× |
+| 128 | 316.52 ± 0.59 µs | 300.05 ± 0.40 µs | 1.055× |
+
+该 size 下 MORI 快约 5.5%～13.4%。这里的 `±` 来自同一进程生命周期内的 3 次
+Graph replay，不是 3 次独立进程启动。
+
+两类测试的安装、环境变量、双节点命令、汇总检查和结果归档步骤见
+[HCU 双机 16 卡性能测试复现指南](hcu_docs/HCU_BENCHMARK_REPRODUCTION.md)。
+
+## 许可证
+
+本项目沿用上游 MORI 的 [MIT License](LICENSE)。使用、修改和分发时应保留原始
+版权与许可声明，并在发行说明中明确本分支包含 HCU 双 RDMA 后端适配与专属优化。
