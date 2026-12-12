@@ -586,8 +586,10 @@ int TryExportDmabufFd(void* ptr, size_t size, uint64_t* offset) {
   }
   (void)hipGetLastError();
   fd = -1;
+  // DTK and ROCm spell the DMA-BUF handle enumerator differently but both use 0x1.
+  constexpr auto kDmaBufFdHandleType = static_cast<hipMemRangeHandleType>(0x1);
   hipError_t err = hipMemGetHandleForAddressRange(&fd, reinterpret_cast<hipDeviceptr_t>(ptr), size,
-                                                  hipMemRangeHandleTypeDmaBufFd, 0);
+                                                  kDmaBufFdHandleType, 0);
   if (err != hipSuccess) {
     (void)hipGetLastError();
     return -1;
