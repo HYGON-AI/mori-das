@@ -227,7 +227,12 @@ static inline int ccoTestMain(int argc, char** argv, const char* name, const cha
       }
     }
     MPI_Bcast(&uid, sizeof(uid), MPI_BYTE, 0, MPI_COMM_WORLD);
-    return run_test(rank, nranks, uid);
+    int rc = run_test(rank, nranks, uid);
+    // Open MPI 5's prterun treats a rank that never calls MPI_Finalize as an
+    // improper exit and fails the job even when every rank passed. Finalize
+    // here unless the launcher already initialized MPI for us.
+    if (!mpiInitialized) MPI_Finalize();
+    return rc;
   }
 #endif
 
@@ -242,7 +247,9 @@ static inline int ccoTestMain(int argc, char** argv, const char* name, const cha
     if (fscanf(f, "%lu", &gpuId) == 1 && gpuId != 0) nranks++;
     fclose(f);
   }
-  if (argc > 1) nranks = std::min(atoi(argv[1]), nranks);
+  // Only a leading positional number sets the rank count; flags such as
+  // --window-bytes belong to the test and must not be parsed as a count.
+  if (argc > 1 && argv[1][0] != '-') nranks = std::min(atoi(argv[1]), nranks);
   if (nranks < 2) {
     printf("Need at least 2 GPUs.\n");
     return 1;

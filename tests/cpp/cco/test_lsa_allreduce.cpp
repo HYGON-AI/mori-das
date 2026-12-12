@@ -59,6 +59,14 @@
 #include "cco_test_harness.hpp"
 #include "mori/cco/cco.hpp"  // CCO single header (host + device)
 
+// Upstream passes 0 here, which ccoCommCreate turns into "one whole GPU" of
+// flat VA per rank. That reservation is nranks x slot in a single call, so two
+// ranks on a 144 GiB DTK/HCU device ask for 288 GiB and fail in
+// hipMemAddressReserve (the DTK per-process VA cap measured on gfx938 is
+// 256 GiB). This test maps a few KiB per rank plus the DevComm resource
+// window, so a small named slot is enough and stays well inside the cap.
+static const size_t PER_RANK_VMM_SIZE = 16ULL * 1024 * 1024 * 1024;
+
 // Tests build with -DNDEBUG (Release), which strips assert(). Re-define an
 // always-on check so the assert(...)-style error handling below stays effective.
 #undef assert
@@ -143,7 +151,7 @@ int run_test(int rank, int nranks, const mori::cco::ccoUniqueId& uid) {
   CCO_MUST(hipSetDevice(rank % hipDevCount) == hipSuccess);
 
   ccoComm* comm = nullptr;
-  if (ccoCommCreate(uid, nranks, rank, /*perRankVmmSize=*/0, &comm) != 0) {
+  if (ccoCommCreate(uid, nranks, rank, PER_RANK_VMM_SIZE, &comm) != 0) {
     std::fprintf(stderr, "[rank %d] CommCreate failed\n", rank);
     return 1;
   }

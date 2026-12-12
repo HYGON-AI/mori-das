@@ -6,6 +6,24 @@ set(HCU_CCO_UPSTREAM_TEST_DIR "${CMAKE_SOURCE_DIR}/tests/cpp/cco")
 set(HCU_CCO_RUNTIME_ENV
     "CCO_GDR_CAPABLE=0;MORI_ENABLE_SDMA=0")
 
+# Memcheck knobs. The test binary reads env vars and flags itself; wiring the
+# defaults here lets a configure-time override drive both the 2-rank and the
+# 8-rank CTest entries without touching the source:
+#   cmake -DHCU_CCO_MEMCHECK_WINDOW_BYTES=256M -DHCU_CCO_MEMCHECK_WINDOW_ITERS=10 .
+# VMM_BYTES empty means "auto = max(4 GiB, 2 x window)".
+set(HCU_CCO_MEMCHECK_WINDOW_BYTES
+    "8G"
+    CACHE STRING "memcheck window size (8G, 1G, 256M, ...)")
+set(HCU_CCO_MEMCHECK_WINDOW_ITERS
+    "100"
+    CACHE STRING "memcheck register/deregister rounds")
+set(HCU_CCO_MEMCHECK_DEVCOMM_ITERS
+    "1"
+    CACHE STRING "memcheck DevComm create/destroy rounds per window round")
+set(HCU_CCO_MEMCHECK_VMM_BYTES
+    ""
+    CACHE STRING "memcheck per-rank VMM slot (empty = 2 x window, min 4G)")
+
 function(hcu_cco_configure_target target source language)
   add_executable(${target} ${source})
   target_include_directories(
@@ -39,10 +57,11 @@ function(hcu_cco_add_direct_test name target)
 endfunction()
 
 function(hcu_cco_add_mpi_test name target ranks timeout labels)
+  # Extra arguments after the label list are forwarded to the test binary.
   add_test(
     NAME ${name}
     COMMAND ${MPIEXEC_EXECUTABLE} --allow-run-as-root ${MPIEXEC_NUMPROC_FLAG}
-            ${ranks} $<TARGET_FILE:${target}>)
+            ${ranks} $<TARGET_FILE:${target}> ${ARGN})
   set_tests_properties(
     ${name}
     PROPERTIES TIMEOUT ${timeout}
@@ -89,12 +108,19 @@ foreach(lsa_case IN ITEMS barrier allreduce memcheck)
 
   if(lsa_case STREQUAL "memcheck")
     set(case_timeout ${HCU_CCO_MEMCHECK_TIMEOUT_SECONDS})
+    set(case_args --window-bytes ${HCU_CCO_MEMCHECK_WINDOW_BYTES}
+                  --window-iters ${HCU_CCO_MEMCHECK_WINDOW_ITERS}
+                  --devcomm-iters ${HCU_CCO_MEMCHECK_DEVCOMM_ITERS})
+    if(HCU_CCO_MEMCHECK_VMM_BYTES)
+      list(APPEND case_args --vmm-bytes ${HCU_CCO_MEMCHECK_VMM_BYTES})
+    endif()
   else()
     set(case_timeout ${HCU_CCO_TEST_TIMEOUT_SECONDS})
+    set(case_args "")
   endif()
 
   hcu_cco_add_mpi_test(hcu_cco_lsa_${lsa_case}_2rank ${target} 2
-                       ${case_timeout} "hcu;cco;lsa")
+                       ${case_timeout} "hcu;cco;lsa" ${case_args})
   hcu_cco_add_mpi_test(hcu_cco_lsa_${lsa_case}_8rank ${target} 8
-                       ${case_timeout} "hcu;cco;lsa")
+                       ${case_timeout} "hcu;cco;lsa" ${case_args})
 endforeach()

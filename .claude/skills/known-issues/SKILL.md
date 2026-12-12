@@ -10,7 +10,9 @@ description: >-
   MORI bug or an environment/toolchain problem. Also: (2) on ROCm 7.0-7.2.x a clr
   hipMemSetAccess sub-buffer bug makes mori-cco 2-node ccoDevCommCreate fail with
   "hipMemSetAccess ... invalid argument"; (3) on ROCm 7.2.x clr routes uncached VMM
-  allocations to the coarse-grained pool, making cco combine ~10-15us slower.
+  allocations to the coarse-grained pool, making cco combine ~10-15us slower; (4) on
+  Hygon DTK/gfx938, 8 GiB fabric windows at 8 ranks reset the node or drop /dev/kfd
+  (driver race, not MORI) — use --window-bytes 1G for the LSA memcheck case.
 ---
 
 # MORI Known Issues
@@ -324,3 +326,36 @@ the uncached flag into `deviceVmemAlloc` (it is hard-coded to `0`), and in
 `gpu_ext_fine_grained_segment_` when the uncached flag is set and that pool exists, else
 fall back to `gpuvm_segment_` (unchanged for every non-uncached allocation). Both Issue 2
 and Issue 3 ship in a single rebuilt `libamdhip64.so`.
+
+---
+
+## Issue 4 — DTK/HCU gfx938: 8 GiB fabric windows at 8 ranks reset the node
+
+**Affects:** `hcu_test/cco-lsa` memcheck on Hygon gfx938 (`BW1301_LC`) under DTK
+(`DTK_VERSION=dtk2610`). Not a MORI logic bug: the user-space code cannot reset a host,
+and the failure is a non-deterministic race in the driver's fabric map/unmap path.
+
+**Symptom:** `hcu_cco_lsa_memcheck_8rank` with the default 8 GiB window either hangs
+(memcheck 8 GiB x 100 prints nothing for minutes) and the node resets, or the driver
+stack drops out from user space without a reboot (`/dev/kfd` disappears, `/dev/dri`
+loses its nodes, `rocm-smi` reports `Open mkfd failed`, while `/sys/class/drm` still
+lists the cards). A reset is unclean: the next boot shows XFS/journal recovery and
+`system.journal corrupted or uncleanly shut down`.
+
+**Evidence (2026-12-12, one 16 x gfx938 node):** 256 MiB x 5 and 1 GiB x 5 pass;
+8 GiB x 5 also passes (8 ranks x 5 rounds); 8 GiB x 20 dies during the third round
+after completing two; the idle node is stable for 20+ minutes. The same 8 GiB / 8-rank
+configuration therefore fails only sometimes — a race, not an iteration threshold.
+Only large fabric windows trigger it; each round maps roughly 64 peer windows.
+
+**Workaround:** run the memcheck case at 1 GiB or less:
+
+```bash
+mpiexec -n 8 ./test_hcu_lsa_memcheck --window-bytes 1G --window-iters 100
+# or configure-time for CTest:
+cmake -DHCU_CCO_MEMCHECK_WINDOW_BYTES=1G -DHCU_CCO_MEMCHECK_WINDOW_ITERS=100 ..
+```
+
+**For the driver team:** reproduce with the command above at `--window-bytes 8G
+--window-iters 20`; collect `/var/log/hylog/*`, `dmesg -T`, and the host-side
+`ipmitool sel list` reset reason (watchdog vs. power).
