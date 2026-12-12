@@ -382,7 +382,7 @@ static const char* dtype_suffix(hipDataType dtype) {
     case HIP_R_8F_E4M3:
       return "fp8_ocp";
 #endif
-#if __has_include(<hip/hip_ext_ocp.h>)
+#ifdef MORI_HAVE_HIP_FP4_DATATYPE
     case HIP_R_4F_E2M1:
       return "fp4";
 #endif

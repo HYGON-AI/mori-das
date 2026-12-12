@@ -182,6 +182,25 @@ if(USE_ROCM)
   find_package(hip REQUIRED)
   link_directories(${MORI_ROCM_PATH}/lib)
 
+  if(BUILD_OPS OR BUILD_PYBINDS)
+    # Some SDKs ship hip_ext_ocp.h without the FP4 hipDataType enumerator.
+    include(CheckCXXSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_LIBRARIES hip::host)
+    check_cxx_source_compiles([=[
+      #include <hip/library_types.h>
+      int main() {
+        hipDataType dtype = HIP_R_4F_E2M1;
+        return static_cast<int>(dtype);
+      }
+    ]=] MORI_HAVE_HIP_FP4_DATATYPE)
+    cmake_pop_check_state()
+    if(MORI_HAVE_HIP_FP4_DATATYPE)
+      add_compile_definitions(MORI_HAVE_HIP_FP4_DATATYPE)
+    endif()
+  endif()
+
   if(DEFINED GPU_TARGETS)
     list(GET GPU_TARGETS 0 GPU_ARCH)
     message(STATUS "GPU_TARGETS: ${GPU_TARGETS}")
