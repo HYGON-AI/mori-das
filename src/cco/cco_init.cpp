@@ -629,14 +629,79 @@ static int ccoCommCreateImpl(application::BootstrapNetwork* bootNet, size_t perR
   }
 
   // Step 3: reserve flat VA. Always 4GB-aligned so stride4G = perRankSize >> 32
-  // is lossless. perRankVmmSize == 0 defaults to GPU total memory.
+  // is lossless.
+  //
+  // perRankVmmSize == 0 defaults to a bounded slot on DTK. The historical
+  // default (whole GPU memory) is multiplied by lsaSize in the single
+  // reservation below, so it overflows the platform's per-process VA budget as
+  // soon as a few ranks share a node: 144 GiB x 2 exceeds the 256 GiB cap
+  // measured on gfx938, and a 32-rank LSA team would ask for 4.5 TiB. 4 GiB is
+  // the 4 GiB alignment floor and keeps 32 ranks at 128 GiB, half the cap.
+  // ROCm keeps the whole-GPU default: its 48-bit VA space absorbs lsaSize x
+  // totalMem.
   if (perRankVmmSize == 0) {
+#if MORI_USE_DTK
+    perRankVmmSize = 4ULL * 1024 * 1024 * 1024;
+#else
     size_t freeMem = 0, totalMem = 0;
     HIP_RUNTIME_CHECK(hipMemGetInfo(&freeMem, &totalMem));
     perRankVmmSize = totalMem;
+#endif
   }
   perRankVmmSize = AlignUp(perRankVmmSize, 1ULL << 32);
   comm->perRankSize = perRankVmmSize;
+
+  // Every rank must agree on the slot size: peer VAs are computed with the
+  // local stride (flatBase + peerLsaRank * perRankSize + slotOffset), so a
+  // mismatch silently maps the wrong address instead of failing.
+  {
+    std::vector<size_t> allSlots(comm->worldSize);
+    comm->bootNet->Allgather(&comm->perRankSize, allSlots.data(), sizeof(size_t));
+    for (int pe = 0; pe < comm->worldSize; pe++) {
+      if (allSlots[pe] != comm->perRankSize) {
+        MORI_SHMEM_ERROR(
+            "ccoCommCreate: per-rank VMM slot mismatch (rank {} uses {} bytes, rank {} "
+            "uses {} bytes). Every rank must pass the same perRankVmmSize; peer VAs are "
+            "computed from the local stride.",
+            comm->rank, comm->perRankSize, pe, allSlots[pe]);
+        delete comm->ctx;
+        comm->bootNet->Finalize();
+        delete comm;
+        *outComm = nullptr;
+        return -1;
+      }
+    }
+  }
+
+#if MORI_USE_DTK
+  // Fail before the driver does, with the numbers that explain why. The cap is
+  // measured (256 GiB on gfx938: 256 GiB reserves, 272 GiB does not); keep it
+  // override-able for drivers that expose a different budget.
+  {
+    size_t vaBudget = 256ULL << 30;
+    if (const char* env = std::getenv("CCO_MAX_PROCESS_VA")) {
+      char* end = nullptr;
+      unsigned long long parsed = std::strtoull(env, &end, 0);
+      if (end != env && *end == '\0' && parsed > 0) {
+        vaBudget = static_cast<size_t>(parsed);
+      }
+    }
+    const size_t totalVaSize = static_cast<size_t>(comm->lsaSize) * comm->perRankSize;
+    if (totalVaSize > vaBudget) {
+      MORI_SHMEM_ERROR(
+          "ccoCommCreate: flat VA reservation of {} bytes (lsaSize={} x perRankSize={}) "
+          "exceeds the DTK per-process budget of {} bytes. Pass a smaller perRankVmmSize "
+          "to ccoCommCreate (4 GiB supports 32 ranks), or raise CCO_MAX_PROCESS_VA if this "
+          "driver tolerates more.",
+          totalVaSize, comm->lsaSize, comm->perRankSize, vaBudget);
+      delete comm->ctx;
+      comm->bootNet->Finalize();
+      delete comm;
+      *outComm = nullptr;
+      return -1;
+    }
+  }
+#endif
 
   // Probe fabric handle support: try to allocate + export with the fabric
   // handle type. If it works, all subsequent allocations use fabric handles

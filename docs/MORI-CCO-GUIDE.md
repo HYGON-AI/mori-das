@@ -231,6 +231,25 @@ ccoMemFree(comm, ptr);
 ccoCommDestroy(comm);
 ```
 
+### `perRankVmmSize`
+
+`perRankVmmSize` is the size of this rank's **virtual-address slot**, not a
+physical allocation: `ccoCommCreate` reserves `lsaSize * perRankVmmSize` of flat
+VA once (rounded up to 4 GiB alignment), and physical memory is only committed
+by `ccoMemAlloc`. Every rank must pass the same value — peer pointers are
+computed as `flatBase + peerLsaRank * perRankSize + slotOffset`, so a mismatch
+is rejected at creation time.
+
+- `perRankVmmSize == 0` means "use the default". On ROCm the default is the
+  whole GPU memory. On DTK/HCU builds it is **4 GiB**, because the whole-GPU
+  default is multiplied by `lsaSize` in one reservation and overflows the
+  platform's per-process VA budget as soon as a few ranks share a node (144 GiB
+  x 2 exceeds the 256 GiB cap measured on gfx938). 4 GiB keeps a 32-rank LSA
+  team at 128 GiB.
+- Allocations that do not fit in the slot fail with `slot exhausted`; raise
+  `perRankVmmSize` for workloads with larger symmetric buffers, keeping
+  `lsaSize * perRankVmmSize` inside the budget below.
+
 ## 9. Environment Variables
 
 | Variable | Purpose |
@@ -241,6 +260,7 @@ ccoCommDestroy(comm);
 | `MORI_RDMA_SL` | RDMA service level (GDA) |
 | `MORI_IGNORE_CPU_AFFINITY` | `1` skips the CPU bind done at communicator creation, leaving placement to an outer `numactl`/`torchrun` |
 | `MORI_CPU_AFFINITY_NO_SPLIT` | `1` binds to the whole NUMA node instead of this rank's own slice of it |
+| `CCO_MAX_PROCESS_VA` | DTK/HCU builds only: per-process flat-VA budget in **bytes**, checked at `ccoCommCreate` against `lsaSize * perRankVmmSize`. Default `274877906944` (256 GiB, the measured gfx938 cap). Set it identically on every rank. |
 
 Communicator creation (`ccoCommCreate`) pins the calling thread to the CPUs
 local to its current HIP device before the bootstrap and any worker thread, so
