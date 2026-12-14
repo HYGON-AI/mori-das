@@ -22,6 +22,8 @@ The HCU adaptation branches use fixed upstream release tags. The current baselin
 | License | [MIT License](LICENSE) |
 | Upstream README snapshot | [README_ORIGIN.md](README_ORIGIN.md), from ROCm's upstream `main` at `7725ab8061699ad428c395e8b7a73ac027470248` |
 
+Third-party component sources, licenses, and copyright notices are listed in [Third-Party Notices](THIRD_PARTY_NOTICES.md).
+
 ### Hygon contributions
 
 Modified by Hygon Information Technology Co., Ltd.
@@ -129,6 +131,8 @@ HCU 适配分支以固定的上游发布 Tag 为基线。当前适配版本为 `
 | 上游基线 Commit  | `v0.1.0` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`v1.2.5` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
 | 许可证           | [MIT License](LICENSE)                                       |
 | 上游 README 备份 | [README_ORIGIN.md](README_ORIGIN.md)，来自 ROCm 上游 `main` 的 `7725ab8061699ad428c395e8b7a73ac027470248` 快照 |
+
+第三方组件的来源、许可证和版权声明见 [第三方声明](THIRD_PARTY_NOTICES.md)。
 
 ### Hygon 贡献
 
