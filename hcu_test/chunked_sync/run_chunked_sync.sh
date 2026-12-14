@@ -56,9 +56,10 @@ if [[ -v MORI_CHUNKED_SYNC_COMBINE_MODE ]]; then
   export MORI_CHUNKED_SYNC_COMBINE_MODE
 fi
 
-if [[ "${CHECK_DCU_IDLE:-1}" == 1 ]]; then
+# Keep the previous environment variable as a fallback for existing launchers.
+if [[ "${CHECK_HCU_IDLE:-${CHECK_DCU_IDLE:-1}}" == 1 ]]; then
   if ps -eo args | grep -E 'test_chunked_sync.py|test_low_latency.py|spawn_main|pretrain_gpt' | grep -v grep; then
-    echo "Existing DCU test/training process found" >&2
+    echo "Existing HCU test or training process found" >&2
     exit 20
   fi
   preflight_file=$(mktemp)
@@ -69,7 +70,7 @@ if [[ "${CHECK_DCU_IDLE:-1}" == 1 ]]; then
          if (v+0 > 0 || u+0 > 0) busy=1
        }
        END {exit busy}' "$preflight_file" || {
-    echo "DCU VRAM/HCU utilization is not idle" >&2
+    echo "HCU memory or compute units are in use" >&2
     exit 21
   }
 fi

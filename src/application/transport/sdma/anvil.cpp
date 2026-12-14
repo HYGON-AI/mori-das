@@ -30,6 +30,7 @@
 #include "mori/application/transport/sdma/anvil.hpp"
 
 #include <fstream>
+#include <string_view>
 
 #include "mori/utils/mori_log.hpp"
 
@@ -310,14 +311,27 @@ int AnvilLib::getOamId(int deviceId) {
   std::string file_str = "/sys/bus/pci/devices/" + busId + "/xgmi_physical_id";
   std::ifstream file(file_str);
   int xgmi_physical_id;
-  if (file.is_open()) {
-    if (!(file >> xgmi_physical_id)) {
-      throw std::runtime_error("Failed to read xGMI physical id from file: " + file_str);
-    }
-  } else {
-    throw std::runtime_error("Failed to open file: " + file_str);
+  const bool opened = file.is_open();
+  if (opened && (file >> xgmi_physical_id)) {
+    return xgmi_physical_id;
   }
-  return xgmi_physical_id;
+
+  hipDeviceProp_t properties{};
+  if (hipGetDeviceProperties(&properties, deviceId) == hipSuccess) {
+    std::string_view arch{properties.gcnArchName};
+    arch = arch.substr(0, arch.find(':'));
+    if (arch == "gfx936" || arch == "gfx938" || arch == "gfx946") {
+      throw std::runtime_error(
+          (opened ? "Failed to read the HSL physical ID for HCU at PCI address "
+                  : "Failed to open the HSL topology file for HCU at PCI address ") +
+          busId);
+    }
+  }
+
+  if (opened) {
+    throw std::runtime_error("Failed to read xGMI physical id from file: " + file_str);
+  }
+  throw std::runtime_error("Failed to open file: " + file_str);
 }
 
 int AnvilLib::getSdmaEngineId(int srcDeviceId, int dstDeviceId) {

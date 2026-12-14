@@ -82,7 +82,7 @@ export MORI_RDMA_DEVICES=shca_0,shca_1,shca_2,shca_3
 - 本轮使用的控制端口和结果目录未被占用。
 
 `chunked_sync` 启动器会检查相关进程和 HCU 利用率；只有在已通过其他方式
-确认资源隔离时，才可使用 `CHECK_DCU_IDLE=0` 跳过检查。`compare/run_compare.sh`
+确认资源隔离时，才可使用 `CHECK_HCU_IDLE=0` 跳过检查。`compare/run_compare.sh`
 会检查残留测试进程，但正式对比前仍必须在两节点使用 `hy-smi` 确认 16 张 HCU 空闲。
 
 ## 复现 MORI ChunkedSync 独立测试
