@@ -1,3 +1,7 @@
+# Copyright (c) 2025 DeepSeek
+# SPDX-License-Identifier: MIT
+# Adapted from DeepEP tests/utils.py. See the repository's THIRD_PARTY_NOTICES.md.
+
 """Distributed and INT8 helpers for the DeepEP Graph50 comparison."""
 import inspect
 import os

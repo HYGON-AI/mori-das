@@ -1,3 +1,8 @@
+# Copyright (c) 2025 DeepSeek
+# SPDX-License-Identifier: MIT
+# Distributed test helpers adapted from DeepEP tests/utils.py.
+# See the repository's THIRD_PARTY_NOTICES.md.
+
 """Minimal helpers for the ChunkedSync performance test."""
 import inspect
 import os

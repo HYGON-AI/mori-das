@@ -1,7 +1,7 @@
-# MORI HCU 适配与优化版
+# MORI0.1
 
-本项目基于开源项目 [ROCm/MORI](https://github.com/ROCm/mori) 进行 HCU 平台适配，
-面向 Hygon HCU，支持天龙 SHCA 与 Mellanox MLX5 双 RDMA 后端，补充构建工具链、
+本项目基于 [ROCm/MORI 的 `v0.1.0` Tag](https://github.com/ROCm/mori/tree/v0.1.0) 进行 Hygon HCU 平台适配，
+支持天龙 SHCA 与 Mellanox MLX5 双 RDMA 后端，补充构建工具链、
 RDMA Provider、MORI-SHMEM/IBGDA 通信能力和 MORI-EP 专属执行路径，并提供双机
 16 卡正确性与性能测试工具。
 
@@ -40,6 +40,11 @@ MORI `InterNodeV1LLChunkedSync` 独立三轮测试中，128 tokens/rank 的 E2E 
 - 支持 HCU 与 SHCA、MLX5 的拓扑适配；
 
 ## 与上游 MORI 的关系
+
+- 上游项目：[ROCm/MORI](https://github.com/ROCm/mori)
+- 上游基线：[v0.1.0](https://github.com/ROCm/mori/tree/v0.1.0)，Commit [`13ec475cf7503453bf2e236799b57e0b6c3429e8`](https://github.com/ROCm/mori/commit/13ec475cf7503453bf2e236799b57e0b6c3429e8)
+- Modified by Hygon Information Technology Co., Ltd.
+- 第三方组件和引入源码的来源及许可证见 [第三方声明](THIRD_PARTY_NOTICES.md)。
 
 本项目基于上游 MORI 进行 HCU 平台适配与专项优化，保留 Application、MORI-SHMEM、
 MORI-EP、MORI-IO 和 Python API 等主体结构，并新增以下能力：
