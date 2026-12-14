@@ -1,446 +1,221 @@
-<p align="center">
-  <picture>
-    <source type="image/svg+xml" srcset="https://raw.githubusercontent.com/ROCm/mori/main/docs/assets/mori-logo.svg">
-    <img alt="MORI" src="https://raw.githubusercontent.com/ROCm/mori/main/docs/assets/mori-logo.png" width="420">
-  </picture>
-</p>
+# mori-das
 
-<p align="center">
-  <a href="https://rocm.github.io/mori/"><img alt="Documentation" src="https://img.shields.io/badge/docs-rocm.github.io%2Fmori-C00000"></a>
-  <a href="https://pypi.org/project/amd-mori/"><img alt="PyPI" src="https://img.shields.io/pypi/v/amd-mori?label=pypi"></a>
-  <a href="https://pypi.org/project/amd-mori-nightly/"><img alt="PyPI nightly" src="https://img.shields.io/pypi/v/amd-mori-nightly?label=nightly"></a>
-  <a href="https://github.com/ROCm/mori/actions/workflows/ci.yml?query=branch%3Amain+event%3Aschedule"><img alt="main CI" src="https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FROCm%2Fmori%2Fbadges%2Fmain-ci.json"></a>
-</p>
+[English](#english) | [简体中文](#zh-cn)
 
-<p align="center">
-  <a href="https://rocm.github.io/mori/"><b>Documentation</b></a> |
-  <a href="https://rocm.github.io/mori/installation.html"><b>Installation</b></a> |
-  <a href="https://rocm.github.io/mori/quickstart.html"><b>Quickstart</b></a> |
-  <a href="https://rocm.github.io/mori/api/communication.html"><b>API reference</b></a>
-</p>
+<a id="english"></a>
 
-## News
+## English
 
-- **[2026/11]** 🔥 MoRI UMBP runs the agentic KV cache on NVMe alongside vLLM on AMD Instinct™ MI355X, staying within 1% of a DRAM-backed pool on Kimi-K3 AgentX traces at a lower cost ([blog](https://vllm.ai/blog/2026-11-23-skip-the-dram-tier)).
-- **[2026/10]** 🔥 MoRI UMBP Empowers AMD Instinct™ MI355X GPU to Demonstrate Token-per-Dollar TCO Leadership on the Public AgentX Leaderboard ([blog](https://www.amd.com/en/developer/resources/technical-articles/2026/mori-umbp-empowers-amd-instinct-gpus.html)).
-- **[2026/07]** 🔥 MORI powers Kimi's agentic AI serving solution with UMBP, co-designed by AMD and Moonshot AI for AMD Instinct™ GPUs ([blog](https://www.amd.com/en/developer/resources/technical-articles/2026/rebuilding-agentic-ai-for-amd-gpu.html)).
-- **[2026/05]** 🔥 MORI powers SGLang on AMD Instinct™ MI355X achieves competitive TCO for large-scale DeepSeek disaggregated inference ([blog](https://www.lmsys.org/blog/2026-05-28-mori/)).
-- **[2026/05]** 🔥 MORI becomes the primary EP communication library for AMD platforms in Alibaba RTP-LLM ([MORI-EP PR](https://github.com/alibaba/rtp-llm/pull/977)).
-- **[2026/05]** MORI's SDMA-based AllGather collective is integrated into DeepSpeed for ZeRO-3 optimization on AMD GPUs, delivering up to 10% end-to-end training speedup by offloading AllGather traffic to dedicated SDMA copy engines ([example](https://github.com/deepspeedai/DeepSpeed/blob/master/examples/sdma_allgather/README.md), [post](https://x.com/DeepSpeedAI/status/2056401598839140384)).
-- **[2026/04]** 🔥 Tencent OpenUCL adopts the Mori ecosystem, using Mori's EP-style dispatch/combine pattern in AMD GPU deployments and leveraging MORI-SHMEM for GPU-initiated communication.
-- **[2026/03]** 🔥 MORI-SHMEM powers ByteDance Triton-distributed EP dispatch/combine kernels as the backend, delivering seamless integration and high performance on AMD GPUs ([EP Kernels](https://github.com/ByteDance-Seed/Triton-distributed/pull/164), [MORI-SHMEM Integration](https://github.com/ByteDance-Seed/Triton-distributed/pull/145)).
-- **[2026/02]** 🔥 MORI powers AMD's WideEP and PD disaggregation in SemiAnalysis InferenceX v2 benchmark ([PR](https://github.com/SemiAnalysisAI/InferenceX/pull/348), [InferenceX](https://inferencex.semianalysis.com/), [blog](https://newsletter.semianalysis.com/p/inferencex-v2-nvidia-blackwell-vs)).
-- **[2026/01]** 🔥 MORI-EP and MORI-IO integrated into SGLang and vLLM for MoE Expert Parallelism and PD Disaggregation on AMD GPUs ([sglang & MORI-EP](https://github.com/sgl-project/sglang/pull/14797), [sglang & MORI-IO](https://github.com/sgl-project/sglang/pull/14626), [vllm & MORI-EP](https://github.com/vllm-project/vllm/pull/28664), [vllm & MORI-IO](https://github.com/vllm-project/vllm/pull/29304)).
-- **[2025/12]** MORI adds support for AMD's AINIC (Pollara) with SOTA performance ([AINIC & MORI-EP](https://github.com/ROCm/mori/pull/119), [AINIC & MORI-IO](https://github.com/ROCm/mori/pull/113)).
-- **[2025/09]** MORI-EP now seamlessly scales to 64 GPUs with SOTA performance ([multiple optimizations](https://github.com/ROCm/mori/pull/128), [multi-QP support](https://github.com/ROCm/mori/pull/108), [low-latency kernel](https://github.com/ROCm/mori/pull/105)).
-- **[2025/09]** MORI adds Broadcom BNXT (Thor2) IBGDA support ([PR](https://github.com/ROCm/mori/pull/64)).
+`mori-das` builds on the open-source MORI project. [ROCm/MORI](https://github.com/ROCm/mori)
 
-## Introduction
+- Adapt functionality and optimize performance for Hygon HCU.
+- Develop and integrate operators tuned to the HCU hardware architecture and extend platform-specific functionality.
 
-<img alt="MORI architecture" src="https://raw.githubusercontent.com/ROCm/mori/main/docs/mori_arch_20260422_v1.jpg">
+### Upstream and license
 
-**MORI** (**Mo**dular **R**DMA **I**nterface) is a **bottom-up, modular, and composable framework** for building high-performance communication applications with a strong focus on **RDMA + GPU integration**. Inspired by the role of MLIR in compiler infrastructure, MORI provides reusable and extensible building blocks that make it **easier for developers to adopt advanced techniques** such as IBGDA (Infiniband GPUDirect Async) and GDS (GPUDirect Storage).
+The HCU adaptation branches use fixed upstream release tags. The current baselines are `v0.1.0` and `v1.2.5`.
 
-To help developers get started quickly, MORI also includes a suite of optimized libraries—**MORI-EP** (MoE dispatch & combine kernels, in two generations: EPv1 on MORI-SHMEM and EPv2 on MORI-CCO), **MORI-IO** (p2p communication for KVCache transfer), **MORI-CCL** (collective communication), **MORI-CCO** (Next-Generation Collective Communication Object for GPUs) and **MORI-FUSED** (GEMMs fused with collectives, built on MORI-CCO)—that deliver out-of-the-box performance, with support for AMD `Pensando DSC`, Broadcom `Thor2`, and NVIDIA Mellanox `ConnectX-7` NICs.
+| **Item** | **Reference** |
+| --- | --- |
+| Upstream project | MORI |
+| Upstream repository | [ROCm/mori](https://github.com/ROCm/mori) |
+| Upstream baseline tags | [`v0.1.0`](https://github.com/ROCm/mori/tree/v0.1.0), [`v1.2.5`](https://github.com/ROCm/mori/tree/v1.2.5) |
+| Upstream baseline commits | `v0.1.0` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`v1.2.5` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
+| License | [MIT License](LICENSE) |
+| Upstream README snapshot | [README_ORIGIN.md](README_ORIGIN.md), from ROCm's upstream `main` at `7725ab80` |
 
-## Features summary
-- Applications
-    - MORI-EP: intra and inter-node dispatch/combine kernels with SOTA performance. Two generations:
-        - EPv1: built on MORI-SHMEM.
-        - EPv2: built on MORI-CCO. Designed natively for gfx1250 and rack-scale EP.
-    - MORI-FUSED: GEMMs fused with the all-reduce, reduce-scatter, all-to-all or all-gather next to them, overlapping the transfer with the GEMM over the SDMA copy engines
-    - MORI-IO: point-to-point communication library with ultra-low overhead
-    - MORI-CCL: lightweight and flexible collective communication library designed for highly customized use cases such as latency-sensitive or resource-constrained environment
-    - MORI-UMBP: unified memory & bandwidth pool with tiered storage and distributed key-value access for scalable memory management
-    - MORI-CCO: Next-Generation Collective Communication Object for GPUs. Natively designed for compute-communication fusion, with symmetric memory support.
-- Framework
-    - High-performance building blocks for IBGDA / P2P and more​
-    - Modular & composable components for developing communication applications, such as transport management, topology detection and etc.
-    - Open-Shmem-style APIs
-    - C++ and Python level APIs
+### Hygon contributions
 
-## Documentation
+Modified by Hygon Information Technology Co., Ltd.
 
-📖 **<https://rocm.github.io/mori/>** — the full documentation, with navigation and search.
-It is built from [`docs/`](https://github.com/ROCm/mori/tree/main/docs) on every push to
-`main`, so it describes the development tree; each page's title names the commit.
+Copyright (c) 2026 Hygon Information Technology Co., Ltd.
 
-| **Topic** | **Description** | **Docs** |
-|---|---|---|
-| Getting started | Installation, fabric checks and first steps | [Installation](https://rocm.github.io/mori/installation.html) · [Quickstart](https://rocm.github.io/mori/quickstart.html) |
-| MORI-EP (EPv1, EPv2) | EPv1 (built on SHMEM) and EPv2 (built on CCO) dispatch/combine: API, kernel types and backends, configuration, usage examples, how to choose | [EP Guide](https://rocm.github.io/mori/MORI-EP-GUIDE.html) · [Benchmark](https://rocm.github.io/mori/MORI-EP-BENCHMARK.html) · [RDMA bandwidth](https://rocm.github.io/mori/rdma_bandwidth_utilization.html) |
-| MORI-FUSED | GEMMs fused with the all-reduce, reduce-scatter, all-to-all or all-gather next to them, built on MORI-CCO | [Guide](https://rocm.github.io/mori/MORI-CCO-FUSED-OPS-GUIDE.html) |
-| MORI-CCO | Next-generation collective communication object: communicator, symmetric-memory windows, LSA / GDA / SDMA device APIs | [CCO Guide](https://rocm.github.io/mori/MORI-CCO-GUIDE.html) |
-| MORI-IO | P2P communication concepts, engine/backend/session design | [IO Guide](https://rocm.github.io/mori/MORI-IO-GUIDE.html) · [Benchmark](https://rocm.github.io/mori/MORI-IO-BENCHMARK.html) |
-| MORI-UMBP | Unified memory & bandwidth pool: tiered storage, distributed KV access, transfer simulation | [Single-Node Smoke Test](https://rocm.github.io/mori/MORI-UMBP-SINGLE-NODE-GUIDE.html) · [Simulation](https://rocm.github.io/mori/umbp-simulation.html) · [Calibration](https://rocm.github.io/mori/umbp-calibration.html) · [PD Benchmark](https://rocm.github.io/mori/MORI-UMBP-PD-BENCHMARK.html) · [Tier-Management Benchmark](https://rocm.github.io/mori/UMBP-TIER-MANAGEMENT-BENCHMARK.html) |
-| MORI-VIZ | Warp-level kernel profiler with Perfetto integration | [Profiler](https://rocm.github.io/mori/PROFILER.html) |
+Hygon's original contributions include the following.
 
-## Benchmarks
+#### MORI 0.1
 
-### MORI-EP
+- Adapt the DTK build for `gfx936` and `gfx938`.
+- Adapt MORI-SHMEM's IBGDA path on `gfx936` and `gfx938` for the MLX5 and SHCA NIC backends.
+- Enable MORI-SHMEM to select a NIC for each HCU using topology configuration or probe results.
+- Adapt the MORI-EP `InterNodeV1LL` and `IntraNode` operators for `gfx936` and `gfx938`.
+- Develop the HCU-specific `InterNodeV1LLChunkedSync` path, integrate the Standard MoE Dispatch and Combine APIs, and provide dual-host EP16 correctness tests and benchmarks.
 
-Benchmark on DeepSeek V3 model configurations:
+#### Completed work in MORI 1.2.5
 
-**Bandwidth** (4096 tokens, 7168 hidden, top-8 experts, FP8 dispatch + BF16 combine)
+- Adapt the DTK build for `gfx936` and `gfx938`.
+- Adapt CCO symmetric memory and Fabric LSA for `gfx938` supernodes and provide CCO/LSA correctness tests.
+- Implement an HCU-optimized low-latency MoE communication path (EP-LL) for token dispatch, returning expert outputs, and weighted reduction using routing weights.
+- Provide MORI-EP and DeepEP comparison benchmarks for EP8, EP16, and EP32.
 
-<table>
-  <tr>
-    <th>Hardware</th>
-    <th>Kernels</th>
-    <th>Dispatch XGMI</th>
-    <th>Dispatch RDMA</th>
-    <th>Combine XGMI</th>
-    <th>Combine RDMA</th>
-  </tr>
-  <tr>
-    <td rowspan="3">MI300X + CX7</td>
-    <td>EP8</td>
-    <td>307 GB/s</td><td>x</td><td>330 GB/s</td><td>x</td>
-  </tr>
-  <tr>
-    <td>EP16-V1</td>
-    <td>171 GB/s</td><td>52 GB/s</td><td>219 GB/s</td><td>67 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP32-V1</td>
-    <td>103 GB/s*</td><td>57 GB/s*</td><td>91 GB/s*</td><td>50 GB/s*</td>
-  </tr>
-  <tr>
-    <td rowspan="3">MI355X + AINIC</td>
-    <td>EP8</td>
-    <td>345 GB/s</td><td>x</td><td>420 GB/s</td><td>x</td>
-  </tr>
-  <tr>
-    <td>EP16-V1</td>
-    <td>179 GB/s</td><td>54 GB/s</td><td>234 GB/s</td><td>71 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP32-V1</td>
-    <td>85 GB/s</td><td>46 GB/s</td><td>110 GB/s</td><td>61 GB/s</td>
-  </tr>
-</table>
+MORI 1.2.5 EP-LL adapts low-latency Dispatch and Combine to HCU supernodes and adds HCU-specific optimizations. [DeepEP `v1.2.1` upstream reference](https://github.com/deepseek-ai/DeepEP/tree/v1.2.1)
 
-**Latency** (128 tokens, 7168 hidden, top-8 experts, FP8 dispatch + BF16 combine)
+The derived source retains DeepSeek's copyright and MIT license. On `mori-1.2.5-develop`, see `src/ops/dispatch_combine_v2/ORIGIN.DeepEP.md` for the source files, revision, and changes, and `LICENSE.DeepEP` in the same directory for the license text.
 
-<table>
-  <tr>
-    <th>Hardware</th>
-    <th>Kernels</th>
-    <th>Dispatch Latency</th>
-    <th>Dispatch BW</th>
-    <th>Combine Latency</th>
-    <th>Combine BW</th>
-  </tr>
-  <tr>
-    <td rowspan="3">MI300X + CX7</td>
-    <td>EP8</td>
-    <td>35 us</td><td>134 GB/s</td><td>47 us</td><td>204 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP16-V1-LL</td>
-    <td>76 us</td><td>96 GB/s</td><td>122 us</td><td>121 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP32-V1-LL</td>
-    <td>157 us*</td><td>48 GB/s*</td><td>280 us*</td><td>55 GB/s*</td>
-  </tr>
-  <tr>
-    <td rowspan="3">MI355X + AINIC</td>
-    <td>EP8</td>
-    <td>31 us</td><td>142 GB/s</td><td>36 us</td><td>276 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP16-V1-LL</td>
-    <td>84 us</td><td>87 GB/s</td><td>108 us</td><td>139 GB/s</td>
-  </tr>
-  <tr>
-    <td>EP32-V1-LL</td>
-    <td>152 us</td><td>45 GB/s</td><td>187 us</td><td>76 GB/s</td>
-  </tr>
-</table>
+#### Planned work for MORI 1.2.5
 
-\* Stale data from previous kernel version; updated numbers pending re-benchmarking.
+The adaptation priorities are listed below. Developers interested in contributing are welcome to claim a module and work on HCU compatibility or performance optimizations.
 
-### MORI-FUSED
+- **EP-LL** Continue optimizing the Dispatch and Combine kernels.
+- **MORI-CCO** Adapt the SDMA and IBGDA communication paths for HCU and add correctness and performance coverage.
+- **EP v1 and EP v2** Adapt and optimize additional kernel types.
+- **MORI-CCL** Adapt collective operations for HCU and validate single-host and cross-host configurations.
+- **MORI-Fused** Adapt and benchmark fused operators for HCU.
 
-MORI-FUSED overlaps a collective with the GEMM next to it over the SDMA copy engines. The chart
-compares GEMM + all-reduce (`GemmAllReduceOp`) with what a serving stack runs when nothing is fused:
-the GEMM, then an RCCL all-reduce. The layer is DeepSeek-V4-Pro `wo_b` (`[M, 7168]`, K=2048, fp8
-blockscale) at TP8 on 8x MI355X.
+Progress will be tracked on `mori-1.2.5-develop`. Include test results or reproduction steps with your patch.
 
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/ROCm/mori/main/docs/assets/fused-gemm-ar-vs-rccl-dark.png">
-    <img alt="Speedup of MORI's fused GEMM + all-reduce over GEMM + RCCL on DeepSeek-V4-Pro wo_b, 8x MI355X: 1.05x to 1.32x with the bf16 wire and 1.11x to 1.57x with the fp8 gather, for M from 1,024 to 16,384" src="https://raw.githubusercontent.com/ROCm/mori/main/docs/assets/fused-gemm-ar-vs-rccl.png" width="900">
-  </picture>
-</p>
+MORI-IO HCU support is currently outside the adaptation plan. Mooncake already provides similar functionality on HCU.
 
-<details>
-<summary>Time per call (µs)</summary>
+### Build and install
 
-| M | GEMM + RCCL | MORI fused, bf16 wire | MORI fused, fp8 gather |
-|---:|---:|---:|---:|
-| 1,024 | 135.9 | 129.9 (1.05x) | 122.4 (1.11x) |
-| 2,048 | 234.4 | 199.0 (1.18x) | 176.4 (1.33x) |
-| 4,096 | 440.1 | 333.8 (1.32x) | 280.7 (1.57x) |
-| 8,192 | 736.2 | 601.4 (1.22x) | 497.4 (1.48x) |
-| 16,384 | 1454.1 | 1128.3 (1.29x) | 934.3 (1.56x) |
-
-</details>
-
-The other fused operators (GEMM + reduce-scatter, GEMM + all-to-all, GEMM + all-gather, all-gather +
-GEMM and all-to-all + GEMM) are measured in the
-[MORI-FUSED guide](https://rocm.github.io/mori/MORI-CCO-FUSED-OPS-GUIDE.html#performance-at-a-glance).
-
-### MORI-IO
-
-**NOTE:** This is the preview version of MORI-IO benchmark performance.
-
-GPU Direct RDMA READ, pairwise, 128 consecutive transfers, 1 GPU, MI300X + Thor2:
-
-```
-+--------------------------------------------------------------------------------------------------------+
-|                                            Initiator Rank 0                                            |
-+-------------+-----------+----------------+---------------+---------------+--------------+--------------+
-| MsgSize (B) | BatchSize | TotalSize (MB) | Max BW (GB/s) | Avg Bw (GB/s) | Min Lat (us) | Avg Lat (us) |
-+-------------+-----------+----------------+---------------+---------------+--------------+--------------+
-|      8      |    128    |      0.00      |      0.03     |      0.03     |    33.38     |    36.33     |
-|      16     |    128    |      0.00      |      0.06     |      0.06     |    34.09     |    36.35     |
-|      32     |    128    |      0.00      |      0.12     |      0.11     |    34.57     |    36.33     |
-|      64     |    128    |      0.01      |      0.24     |      0.23     |    33.62     |    36.33     |
-|     128     |    128    |      0.02      |      0.49     |      0.45     |    33.62     |    36.49     |
-|     256     |    128    |      0.03      |      0.94     |      0.89     |    34.81     |    36.99     |
-|     512     |    128    |      0.07      |      1.86     |      1.77     |    35.29     |    37.01     |
-|     1024    |    128    |      0.13      |      3.84     |      3.53     |    34.09     |    37.09     |
-|     2048    |    128    |      0.26      |      7.33     |      6.96     |    35.76     |    37.65     |
-|     4096    |    128    |      0.52      |     12.94     |     12.46     |    40.53     |    42.09     |
-|     8192    |    128    |      1.05      |     20.75     |     20.12     |    50.54     |    52.11     |
-|    16384    |    128    |      2.10      |     29.03     |     28.33     |    72.24     |    74.02     |
-|    32768    |    128    |      4.19      |     36.50     |     35.91     |    114.92    |    116.81    |
-|    65536    |    128    |      8.39      |     41.74     |     41.39     |    200.99    |    202.70    |
-|    131072   |    128    |     16.78      |     45.14     |     44.85     |    371.69    |    374.10    |
-|    262144   |    128    |     33.55      |     46.93     |     46.76     |    715.02    |    717.56    |
-|    524288   |    128    |     67.11      |     47.94     |     47.81     |   1399.99    |   1403.64    |
-|   1048576   |    128    |     134.22     |     48.44     |     48.32     |   2770.90    |   2777.76    |
-+-------------+-----------+----------------+---------------+---------------+--------------+--------------+
-```
-
-## Hardware Support Matrix
-
-**GPU**
-
-| | **MORI-EP** | **MORI-IO** | **MORI-SHMEM** | **MORI-CCO** |
-|---|:---:|:---:|:---:|:---:|
-| MI308X | ✅ | ✅ | ✅ | ✅ |
-| MI300X | ✅ | ✅ | ✅ | ✅ |
-| MI325X | ✅ | ✅ | ✅ | ✅ |
-| MI355X | ✅ | ✅ | ✅ | ✅ |
-| MI450X | 🚧 | 🚧 | 🚧 | 🚧 |
-
-**NIC**
-
-| | **MORI-EP** | **MORI-IO** | **MORI-SHMEM** | **MORI-CCO** |
-|---|:---:|:---:|:---:|:---:|
-| Pollara | ✅ | ✅ | ✅ | ✅ |
-| CX7 | ✅ | ✅ | ✅ | ✅ |
-| Thor2 | ✅ | ✅ | ✅ | ✅ |
-| Volcano | 🚧 | 🚧 | 🚧 | 🚧 |
-
-✅ Supported &emsp; 🚧 Under Development
-
-<!-- mori-installation-start -->
-
-## Installation
-
-### Prerequisites
-
-- ROCm >= 6.4 (hipcc needed at runtime for JIT kernel compilation, not at install time)
-  - On RHEL/Rocky/AlmaLinux also install `gcc-c++`: that JIT needs the C++ standard headers, which ROCm's RPMs do not pull in. Without them every kernel compile fails with `Could not find standard C++ header 'cmath'`.
-- System packages (required for `pip install`; not bundled in wheels). On Debian/Ubuntu install at least:
-  - `libibverbs-dev`, `ibverbs-utils`
-  See [docker/Dockerfile.dev](https://github.com/ROCm/mori/blob/main/docker/Dockerfile.dev) for the full apt list used in CI/dev images.
-- Optional: `libopenmpi-dev`, `openmpi-bin` — only needed when building C++ examples (`BUILD_EXAMPLES=ON`) or enabling MPI bootstrap (`MORI_WITH_MPI=ON`)
-
-Or build docker image with:
-```bash
-cd mori && docker build -t rocm/mori:dev -f docker/Dockerfile.dev .
-```
-
-**IBGDA NIC support** (optional, for GPU-direct RDMA — auto-detected, no manual configuration needed):
-
-| NIC | User library |
-|-----|-------------|
-| AMD Pollara (AINIC) | `libionic.so` |
-| Mellanox ConnectX | `libmlx5.so` (typically pre-installed) |
-| Broadcom Thor2 | `libbnxt_re.so` |
-
-> **Note**: IBGDA requires vendor-specific DV (Direct Verbs) libraries. Mellanox `libmlx5` is
-> typically pre-installed with the kernel OFED stack. For Thor2 and Pollara, install the
-> corresponding userspace library from your NIC vendor.
-
-**Recommended NIC firmware/driver versions** (check with `mori check` or `tools/env_check.sh`):
-
-| Vendor | Recommendation |
-|--------|-----------------|
-| AMD Pollara (AINIC) | `>= 1.117.5-a-45` (`1.117.1` major lacks IBGDA support); 1.117.5 builds after `a-45` can mishandle retransmitted RDMA READs, see [MORI-IO Known Issues](https://rocm.github.io/mori/MORI-IO-GUIDE.html#known-issues) |
-| Broadcom (Thor2) | `237.1.137.x` / `235.2.86.x`; known bad: `231.x`, `232.x` |
-| Mellanox (ConnectX, mlx5) | No known minimum; tested on `ConnectX-7` |
-
-### Validate the environment
-
-Before a cross-node run, check the fabric:
+#### MORI 0.1 · MLX5 NIC backend
 
 ```bash
-mori check <peer_ip>          # or: tools/env_check.sh <peer_ip>
+ROCM_PATH=/opt/dtk MORI_GPU_ARCHS=gfx936 USE_MLX5=ON USE_SHCA=OFF \
+  ENABLE_STANDARD_MOE_ADAPT=ON MORI_PYBUILD_DIR=build-hcu-01-mlx5 \
+  python setup.py bdist_wheel
 ```
 
-Seven steps — kernel PCI P2PDMA support (`CONFIG_PCI_P2PDMA`, read from `/proc/kallsyms`; warns only), NIC firmware and driver, QoS/PFC, DCQCN, then intra-node,
-inter-node bandwidth and latency meshes over every NIC pair, on host memory and
-on GPU memory. Exits non-zero if any check failed, and reports the fabric
-topology, which decides what can run on it.
-
-### Install
-
-MoRI can be installed in three ways: from PyPI (stable), nightly pre-built wheels (latest dev), or from source.
-
-#### From PyPI (stable release)
+#### MORI 0.1 · SHCA NIC backend
 
 ```bash
-pip install amd_mori
+ROCM_PATH=/opt/dtk MORI_GPU_ARCHS=gfx936 USE_SHCA=ON USE_MLX5=OFF \
+  ENABLE_STANDARD_MOE_ADAPT=ON MORI_PYBUILD_DIR=build-hcu-01-shca \
+  python setup.py bdist_wheel
 ```
 
-#### Nightly (pre-built, tested daily)
+The MLX5 and SHCA builds can produce identically named wheels in `dist/`. Save the first wheel before building the other backend in the same checkout.
+
+#### MORI 1.2.5 · gfx936 and gfx938
 
 ```bash
-pip install --pre amd-mori-nightly
+ROCM_PATH=/opt/dtk MORI_GPU_ARCHS='gfx936;gfx938' MORI_SKIP_PRECOMPILE=1 \
+  python setup.py bdist_wheel
 ```
 
-> **Deprecated**: the GitHub Pages nightly index
-> (`https://rocm.github.io/mori/nightly/`) is being retired. Please install
-> nightly builds from PyPI (`amd-mori-nightly`) as shown above.
+### Correctness tests and benchmarks
 
-> **Note**: `amd-mori` and `amd-mori-nightly` both provide the `mori` Python module.
-> Do not install both at the same time — uninstall one before installing the other.
+The benchmarks focus on `InterNodeV1LLChunkedSync` for MORI 0.1 and supernode EP-LL for MORI 1.2.5. MORI 1.2.5 also includes CCO/LSA correctness tests.
 
-#### From source
+| Adaptation | Test scope |
+| --- | --- |
+| 0.1 | The `gfx936` SHCA validation baseline uses dual-host EP16 with eight HCU devices per host. It compares MORI-EP with DeepEP using INT8 per-token Dispatch and BF16 Combine. Timing options include GPU Event and Kineto, as well as Graph50×3. |
+| 1.2.5 | CCO tests target Fabric LSA on `gfx938`, with build checks for `gfx936`. The EP-LL benchmark provides commands for single-host EP8 and EP16 and dual-host EP32. Both EP32 hosts must belong to the same Fabric domain. |
+
+The 0.1 SHCA benchmark uses `deep_ep_shca` version `1.1.1+das.opt1.dtk2604` as its reference implementation, built from source commit `29cb937d91b278043b686b5f0c6dff848d5998c7`.
+
+Both adaptation branches provide benchmark commands in `hcu_test/benchmark/README.md`. The 0.1 branch documents the operator design in `hcu_docs/INTER_NODE_V1_LL_CHUNKED_SYNC.md`. The 1.2.5 branch covers CCO validation and framework integration in `hcu_test/cco-lsa/README.md` and `hcu_docs/EP-LL-FRAMEWORK-INTEGRATION.md`, respectively.
+
+### Acknowledgements and references
+
+- Thanks to the MORI authors and contributors for the underlying communication library. [ROCm/MORI](https://github.com/ROCm/mori)
+- Thanks to the DeepEP authors and contributors for the low-latency Dispatch and Combine implementation and the benchmark reference. [DeepEP](https://github.com/deepseek-ai/DeepEP)
+
+---
+
+<a id="zh-cn"></a>
+
+## 简体中文
+
+`mori-das` 基于 [ROCm/MORI](https://github.com/ROCm/mori) 开源项目，开展如下工作：
+
+- 面向 Hygon HCU 平台进行功能适配与性能优化。
+- 结合 HCU 平台的硬件架构特性，开发并集成针对性优化的算子，扩展平台特定功能。
+
+### 上游来源与许可证
+
+HCU 适配分支以固定的上游发布 Tag 为基线。当前适配版本为 `v0.1.0` 和 `v1.2.5`。
+
+| **项目**         | **信息**                                                     |
+| ---------------- | ------------------------------------------------------------ |
+| 上游项目         | MORI                                                         |
+| 上游仓库         | [ROCm/mori](https://github.com/ROCm/mori)                    |
+| 上游基线 Tag     | [`v0.1.0`](https://github.com/ROCm/mori/tree/v0.1.0)、[`v1.2.5`](https://github.com/ROCm/mori/tree/v1.2.5) |
+| 上游基线 Commit  | `v0.1.0` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`v1.2.5` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
+| 许可证           | [MIT License](LICENSE)                                       |
+| 上游 README 备份 | [README_ORIGIN.md](README_ORIGIN.md)，来自 ROCm 上游 `main` 的 `7725ab80` 快照 |
+
+### Hygon 贡献
+
+Modified by Hygon Information Technology Co., Ltd.
+
+Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+
+Hygon 原创贡献包括：
+
+#### MORI 0.1
+
+- 适配 `gfx936` 和 `gfx938` 的 DTK 构建。
+- 适配 `gfx936` 和 `gfx938` 上的 MORI-SHMEM IBGDA 路径，支持 MLX5 和 SHCA 两种网卡后端。
+- MORI-SHMEM 根据拓扑配置或探测结果，为每张 HCU 自动选择网卡。
+- 适配 `gfx936` 和 `gfx938` 上的 MORI-EP `InterNodeV1LL` 和 `IntraNode` 算子。
+- 开发 HCU 专属的 `InterNodeV1LLChunkedSync` 路径，集成 Standard MoE Dispatch、Combine 接口，并提供双机 EP16 正确性测试和性能基准。
+
+#### MORI 1.2.5 已完成工作
+
+- 适配 `gfx936` 和 `gfx938` 的 DTK 构建。
+- 适配 `gfx938` 超节点上的 CCO 对称内存与 Fabric LSA 路径，并提供 CCO/LSA 正确性测试。
+- 实现面向 HCU 优化的 MoE 低延迟通信通路（EP-LL），覆盖 token 分发、专家结果回传和路由权重加权归约。
+- 提供 EP8、EP16、EP32 的 MORI-EP 与 DeepEP 对比基准。
+
+MORI 1.2.5 的 EP-LL 以 [DeepEP `v1.2.1`](https://github.com/deepseek-ai/DeepEP/tree/v1.2.1) 为上游参考，适配 HCU 超节点上的低延迟 Dispatch 和 Combine，并加入 HCU 专用优化。
+
+派生源码保留 DeepSeek 的版权声明和 MIT 许可证。实际迁移使用的源码文件、版本和改动见 `mori-1.2.5-develop` 分支的 `src/ops/dispatch_combine_v2/ORIGIN.DeepEP.md`，许可全文见同目录的 `LICENSE.DeepEP`。
+
+#### MORI 1.2.5 后续工作
+
+后续适配计划如下。欢迎感兴趣的开发者认领对应模块，参与 HCU 适配与性能优化。
+
+- **EP-LL** 继续优化 Dispatch 和 Combine 内核性能。
+- **MORI-CCO** 适配 HCU 上的 SDMA 和 IBGDA 通信路径，并补充正确性与性能验证。
+- **EP v1 和 EP v2** 适配和优化各类内核。
+- **MORI-CCL** 适配 HCU 集合通信算子，逐步验证单机和跨节点场景。
+- **MORI-Fused** 开展面向 HCU 的融合算子适配与性能验证。
+
+后续进展将在 `mori-1.2.5-develop` 分支持续更新。提交补丁时，请附上测试结果或复现步骤。
+
+MORI-IO 暂无 HCU 适配计划。HCU 平台已可通过 Mooncake 使用同类功能。
+
+### 构建与安装
+
+#### MORI 0.1 · MLX5 网卡后端
 
 ```bash
-git clone --recursive https://github.com/ROCm/mori.git
-cd mori
-pip install .
+ROCM_PATH=/opt/dtk MORI_GPU_ARCHS=gfx936 USE_MLX5=ON USE_SHCA=OFF \
+  ENABLE_STANDARD_MOE_ADAPT=ON MORI_PYBUILD_DIR=build-hcu-01-mlx5 \
+  python setup.py bdist_wheel
 ```
 
-For a venv build, add `--no-build-isolation` — and install the build
-dependencies first, because that flag is exactly what stops pip from reading
-them out of `pyproject.toml`:
+#### MORI 0.1 · SHCA 网卡后端
 
 ```bash
-pip install -r requirements-build.txt
-pip install . --no-build-isolation
+ROCM_PATH=/opt/dtk MORI_GPU_ARCHS=gfx936 USE_SHCA=ON USE_MLX5=OFF \
+  ENABLE_STANDARD_MOE_ADAPT=ON MORI_PYBUILD_DIR=build-hcu-01-shca \
+  python setup.py bdist_wheel
 ```
 
-Skipping the first line leaves the build without Cython, and it only *warns*
-before dropping the `mori.cco.cco` extension, taking the flydsl EP backend with
-it — on an install that otherwise reports success. `python
-tools/verify_install.py` checks for exactly that.
+MLX5 和 SHCA 构建可能在 `dist/` 生成同名 wheel。在同一份源码中切换后端前，请先保存已生成的 wheel。
 
-No hipcc needed at install time — host code compiles with a standard
-C++ compiler. GPU kernels are JIT-compiled on first use and cached to
-`~/.mori/jit/`. If a GPU is detected during install, kernel precompilation
-starts automatically in the background.
-
-To manually precompile all kernels (e.g. in a Docker image build):
-```bash
-MORI_PRECOMPILE=1 python -c "import mori"
-```
-
-### Verify installation
+#### MORI 1.2.5 · gfx936 和 gfx938
 
 ```bash
-python -c "import mori; print(mori.__version__)"
+ROCM_PATH=/opt/dtk MORI_GPU_ARCHS='gfx936;gfx938' MORI_SKIP_PRECOMPILE=1 \
+  python setup.py bdist_wheel
 ```
 
-## Testing
+### 正确性测试与性能基准
 
-### Test MORI-EP (dispatch / combine)
+性能基准聚焦于 MORI 0.1 的 `InterNodeV1LLChunkedSync` 路径和 MORI 1.2.5 的超节点 EP-LL 路径。1.2.5 另外提供 CCO/LSA 正确性测试。
 
-#### EPv2 (MORI-CCO)
+| 适配版本 | 测试范围 |
+| --- | --- |
+| 0.1 | `gfx936` + SHCA 的验证基线为双机 EP16，每台 8 张 HCU。对比 MORI-EP 和 DeepEP 的 INT8 per-token Dispatch 与 BF16 Combine。支持 GPU Event、Kineto 以及原有的 Graph50×3 计时。 |
+| 1.2.5 | CCO 测试面向 `gfx938` 的 Fabric LSA，`gfx936` 对该路径做编译验证。EP-LL 基准提供单机 EP8、EP16 和双机 EP32 的启动命令。EP32 两台主机须位于同一个 Fabric 域。 |
 
-```bash
-cd /path/to/mori
-export PYTHONPATH=/path/to/mori:$PYTHONPATH
-python -c "import mori; print(mori.__file__)"
+0.1 的 SHCA 性能对比使用 `deep_ep_shca` `1.1.1+das.opt1.dtk2604` 作为参考实现，对应源码提交为 `29cb937d91b278043b686b5f0c6dff848d5998c7`。
 
-# Test correctness (8 GPUs, gfx942 or gfx950: on gfx125x the default HIP backend
-# rejects some of the cases these run, such as scatter combine and StdMoE)
-pytest tests/python/ops/dispatch_combine_v2/test_dispatch_combine_v2_intranode.py -q
-torchrun --standalone --nproc_per_node=8 tests/python/ops/dispatch_combine_v2/test_ep_backend_parity.py
+两个适配分支均在 `hcu_test/benchmark/README.md` 提供测试命令。0.1 算子设计见该分支的 `hcu_docs/INTER_NODE_V1_LL_CHUNKED_SYNC.md`；1.2.5 的 CCO 验证和框架接入分别见该分支的 `hcu_test/cco-lsa/README.md` 和 `hcu_docs/EP-LL-FRAMEWORK-INTEGRATION.md`。
 
-# Benchmark performance
-torchrun --standalone --nproc_per_node=8 tests/python/ops/dispatch_combine_v2/bench_ep.py
-```
+### 致谢与引用
 
-Two-node runs and their restrictions: see the [EP Guide](https://rocm.github.io/mori/MORI-EP-GUIDE.html#epv2-restrictions).
-
-#### EPv1 (MORI-SHMEM)
-
-```bash
-cd /path/to/mori
-export PYTHONPATH=/path/to/mori:$PYTHONPATH
-python -c "import mori; print(mori.__file__)"
-
-# Test correctness (8 GPUs)
-pytest tests/python/ops/test_dispatch_combine_intranode.py -q
-pytest tests/python/ops/test_dispatch_combine_async_ll.py -q
-pytest tests/python/ops/test_dispatch_combine_internode_v1.py -q
-
-# Benchmark performance
-python tests/python/ops/bench_dispatch_combine.py
-```
-
-### Test MORI-IO
-
-```bash
-cd /path/to/mori
-export PYTHONPATH=/path/to/mori:$PYTHONPATH
-
-# Correctness tests
-pytest tests/python/io/
-
-# Benchmark performance (two nodes). The runner defaults to the native C++
-# benchmark (tests/cpp/io/bench_engine); pass --engine python for the torchrun path.
-tools/run_internode_io_benchmark.sh --rank 0 --master-addr "<master_ip>" --ifname ens14np0 \
-  -- --op write --enable-batch-transfer --enable-sess --buffer-size 32768 --transfer-batch-size 128
-# (run the same command on the second node with --rank 1)
-```
-
-See the [MORI-IO benchmark guide](https://rocm.github.io/mori/MORI-IO-BENCHMARK.html) for both engines and tuning.
-
-## Contribution Guide
-
-Welcome to MORI! We appreciate your interest in contributing. Whether you're fixing bugs, adding features, improving documentation, or sharing feedback, your contributions help make MORI better for everyone.
-
-### Code Quality
-
-MORI uses pre-commit hooks to maintain code quality. After cloning the repository:
-
-```bash
-pip install pre-commit
-cd /path/to/mori
-pre-commit install
-
-# Run on all files (first time)
-pre-commit run --all-files
-```
-
-Pre-commit automatically checks code formatting, linting, license headers, and other quality checks on commit. To skip checks when necessary: `git commit --no-verify`
-
-### Code Review
-
-Every pull request is reviewed by Claude first and by a maintainer second. Please settle Claude's findings before you ask a maintainer to look.
-
-1. **Claude reviews the PR.** For a PR from a branch of this repository, the review starts by itself when the PR is opened or marked ready for review. Draft PRs are not reviewed. For a PR from a fork, a maintainer starts the review with a `/claude-review` comment after a first look.
-2. **Read what it posts.** Findings arrive as inline comments on the lines concerned. One comment at the top of the PR summarizes the change, lists the risks and where to look first, and suggests how much human review the PR needs; the PR gets the matching `review-effort-low`, `-medium` or `-high` label.
-3. **Resolve every finding.** Either push a fix, or reply in the thread to say why the finding does not apply, and then resolve the thread. Claude reads the code without building or running it and can be wrong, so a reasoned reply is a fine answer.
-4. **Ask for a re-review after you push.** A push alone does not start one. Comment `/claude-review` on the PR (this needs write access; from a fork, ask a maintainer). The re-review closes the threads you fixed and reports only what is new.
-5. **Request a maintainer's review** once no finding is left open. Claude's review is advisory: a maintainer still approves the PR.
+- 感谢 MORI 的作者及贡献者提供通信库基础。 [ROCm/MORI](https://github.com/ROCm/mori)
+- 感谢 DeepEP 的作者及贡献者提供低延迟 Dispatch、Combine 实现和性能对比参考。 [DeepEP](https://github.com/deepseek-ai/DeepEP)
