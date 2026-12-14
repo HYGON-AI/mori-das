@@ -10,7 +10,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
 export MASTER_ADDR=${MASTER_ADDR:-10.211.9.32}
 export WORLD_SIZE=2 RANK=$node_rank
-export HIP_VISIBLE_DEVICES=0,1,2,3,4,5,6,7
+export HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}
 export HSA_USE_SVM=0 HSA_FORCE_FINE_GRAIN_PCIE=1
 export NCCL_SOCKET_IFNAME=${NCCL_SOCKET_IFNAME:-eth0}
 export GLOO_SOCKET_IFNAME=${GLOO_SOCKET_IFNAME:-eth0}
@@ -24,14 +24,14 @@ if [[ "$backend" == deepep ]]; then
     export DEEPEP_LL_LAYERED_OPT_TOKEN_NUMS_THRESHOLD=0
     export DEEPEP_TEST_LL_ROUTE_TELEMETRY=0 ROCSHMEM_GDR_DISABLE_XDP=1
     export ROCSHMEM_BACKEND=gda ROCSHMEM_GDA_PROVIDER=shca
-    export ROCSHMEM_ALLOWED_IBV_DEVICES=shca_0,shca_1,shca_2,shca_3
-    export ROCSHMEM_TOPO_FILE_FORCE=/root/topo.config ROCSHMEM_GDA_RAIL_ONLY=1
+    export ROCSHMEM_ALLOWED_IBV_DEVICES=${ROCSHMEM_ALLOWED_IBV_DEVICES:-shca_0,shca_1,shca_2,shca_3}
+    export ROCSHMEM_TOPO_FILE_FORCE=${ROCSHMEM_TOPO_FILE_FORCE:-/root/topo.config} ROCSHMEM_GDA_RAIL_ONLY=1
     unset MORI_SHCA_DOORBELL_MODE
 else
     export MASTER_PORT=${MASTER_PORT:-29800}
     export MORI_SHCA_DOORBELL_MODE=1 MORI_CHUNKED_SYNC_IMPL=0
     export MORI_CHUNKED_SYNC_COMBINE_MODE=l2_flush MORI_EP_LAUNCH_CONFIG_MODE=MANUAL
-    export MORI_RDMA_DEVICES=shca_0,shca_1,shca_2,shca_3
+    export MORI_RDMA_DEVICES=${MORI_RDMA_DEVICES:-shca_0,shca_1,shca_2,shca_3}
     unset ROCSHMEM_BACKEND ROCSHMEM_GDA_PROVIDER ROCSHMEM_GDR_DISABLE_XDP
 fi
 
@@ -42,21 +42,24 @@ if find "$run_dir" -maxdepth 1 -type f \( -name 'rank*_tokens*.json' -o -name ex
     echo "Result directory is not empty: $run_dir; choose a new RESULT_DIR." >&2
     exit 1
 fi
-printf 'backend=%s node_rank=%s result_dir=%s protocol="Graph50 x 3"\n' \
-    "$backend" "$node_rank" "$run_dir"
+timing=${BENCHMARK_TIMING:-graph50}
+printf 'backend=%s node_rank=%s result_dir=%s timing=%s\n' \
+    "$backend" "$node_rank" "$run_dir" "$timing"
 
 if ps -eo args | grep -E 'python[^ ]* .*([/]test_low_latency.py|spawn_main|pretrain_gpt)' | grep -v -E 'grep|bash -lc'; then
     echo 'Existing GPU test/training process found; use an idle container.' >&2
     exit 1
 fi
-python3 -c 'import socket,os; s=socket.socket(); s.bind(("0.0.0.0",int(os.environ["MASTER_PORT"]))); s.close()'
+if [[ $node_rank == 0 ]]; then
+    python3 -c 'import socket,os; s=socket.socket(); s.bind(("0.0.0.0",int(os.environ["MASTER_PORT"]))); s.close()'
+fi
 env | LC_ALL=C sort | grep -E '^(HSA_|MORI_|ROCSHMEM_|DEEPEP_|MASTER_|WORLD_SIZE|RANK|HIP_VISIBLE|NCCL_|GLOO_)' > "$run_dir/environment.txt"
 
 if timeout --signal=TERM --kill-after=15s "${TEST_TIMEOUT:-1200}s" \
     python3 "./$backend/test_low_latency.py" --num-processes 8 \
     --hidden 7168 --num-topk 8 --num-experts 256 \
     --cur-tokens 1 16 32 64 128 --max-tokens 128 --seed 1 \
-    --output-dir "$run_dir" "$@" 2>&1 | tee "$run_dir/run.log"; then
+    --output-dir "$run_dir" "$@" --timing "$timing" 2>&1 | tee "$run_dir/run.log"; then
     printf '0\n' > "$run_dir/exit_code"
 else
     status=$?

@@ -10,7 +10,7 @@ from utils import init_dist, calc_diff, per_token_cast_pc_back
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from comparison_utils import make_inputs, expert_fixture, digest, save_result
-from gpu_benchmark import bench_graph50
+from gpu_benchmark import benchmark_pair
 
 
 def dequantize(recv):
@@ -90,13 +90,10 @@ def worker(local_rank, local_size, args):
             if rank == 0:
                 print(f'[MORI][tokens={n}] correctness PASS routing_sha256={digest(indices64)}', flush=True)
             dist.barrier(group=pg)
-            graph50 = bench_graph50(pair, reference)
-            if rank == 0:
-                samples = ', '.join(f'{x:.2f}' for x in graph50['slowest_rank_samples_us'])
-                print(f'[MORI][tokens={n}] slowest-rank samples(us)=[{samples}] '
-                      f'mean +/- std={graph50["slowest_rank_mean_us"]:.2f} +/- '
-                      f'{graph50["slowest_rank_std_us"]:.2f} us '
-                      f'CV={graph50["slowest_rank_cv"]:.2%}', flush=True)
+            timing = benchmark_pair(
+                pair, reference, timing=args.timing, backend='mori', rank=rank, tokens=n,
+                hidden=args.hidden, topk=args.num_topk,
+            )
             save_result(dict(backend='mori', implementation='InterNodeV1LLChunkedSync',
                 chunked_sync_impl=int(os.environ.get('MORI_CHUNKED_SYNC_IMPL', '0')),
                 combine_mode=os.environ.get('MORI_CHUNKED_SYNC_COMBINE_MODE', 'l2_flush'),
@@ -104,7 +101,7 @@ def worker(local_rank, local_size, args):
                 hidden=args.hidden, experts=args.num_experts, topk=args.num_topk, seed=args.seed,
                 quant_type=1, quant_group_size=0,
                 routing_sha256=digest(indices64), input_sha256=digest(perf), weights_sha256=digest(weights),
-                mori_path=mori.__file__, correctness=True, graph50=graph50,
+                mori_path=mori.__file__, correctness=True, **timing,
                 block_num=args.block_num,
                 rdma_block_num=args.rdma_block_num), args.output_dir)
             torch.cuda.synchronize()
@@ -126,6 +123,7 @@ if __name__ == '__main__':
                           ('block-num', 32), ('rdma-block-num', 16)]:
         p.add_argument('--'+name, type=int, default=default)
     p.add_argument('--cur-tokens', type=int, nargs='+', default=[1, 16, 32, 64, 128])
+    p.add_argument('--timing', choices=('graph50', 'event-profile'), default='graph50')
     p.add_argument('--output-dir')
     args = p.parse_args()
     import mori

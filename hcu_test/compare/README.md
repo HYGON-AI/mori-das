@@ -1,6 +1,8 @@
 # DeepEP 与 MORI 天龙双机 16 卡 Graph50 性能对比
 
-本目录只保留一种性能测试口径：DeepEP 分层低延迟路径与 MORI
+本指南记录原有的 Graph50×3 性能测试口径。GPU Event 和 Kineto 的运行方式见 [EP16 benchmark 指南](../benchmark/README.md)。
+
+对比路径为 DeepEP 分层低延迟与 MORI
 `InterNodeV1LLChunkedSync`，INT8 per-token，双机各 8 卡、全局 EP16。
 
 ## 统计口径
@@ -13,8 +15,7 @@
 4. 对这 3 个样本计算均值、样本标准差（`n-1`）和 CV，并由 rank 0 输出。
 
 输入构造、正确性检查、Graph 捕获和 rank 间 barrier 均不计入时间。测试会在正式
-replay 前将最终输出写成 NaN，随后检查 Graph 重放确实覆盖输出且结果正确。代码中
-没有 eager、hook、Kineto profiler 或其他性能统计分支。
+replay 前将最终输出写成 NaN，随后检查 Graph 重放确实覆盖输出且结果正确。该模式计时使用 Graph replay。
 
 默认配置：
 

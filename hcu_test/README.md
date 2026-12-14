@@ -3,9 +3,11 @@
 本目录收纳 MORI 在天龙网卡环境下的双机 16 卡测试。两套测试用途和计时协议不同，
 结果不能混用。
 
+双机性能对比的单命令启动方式见 [EP16 benchmark 指南](benchmark/README.md)。
+
 | 目录 | 用途 | 主要统计口径 |
 |---|---|---|
-| [`compare/`](compare/README.md) | DeepEP 与 MORI 端到端性能对比 | 50 组完整 D+C 捕获为 Graph，replay 3 次，每次取 16-rank 最大值 |
+| [`compare/`](compare/README.md) | DeepEP 与 MORI 端到端性能对比 | GPU Event 和 Kineto，或 Graph50×3 慢 rank 统计 |
 | [`chunked_sync/`](chunked_sync/README.md) | MORI `InterNodeV1LLChunkedSync` 正确性、调优和分阶段分析 | eager GPU event 测量完整 D+C，profiler 单独统计 Dispatch/Combine kernel |
 
 ## 如何选择

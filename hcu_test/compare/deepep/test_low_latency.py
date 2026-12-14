@@ -1,4 +1,4 @@
-"""DeepEP LL comparison benchmark: INT8 per-token, Graph50 x 3, EP16."""
+"""DeepEP LL comparison benchmark: INT8 per-token, EP16."""
 import argparse
 import hashlib
 import sys
@@ -11,7 +11,7 @@ from utils import init_dist, calc_diff, per_token_cast_pc_back
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from comparison_utils import make_inputs, expert_fixture, digest, save_result
-from gpu_benchmark import bench_graph50, freeze_handle
+from gpu_benchmark import benchmark_pair, freeze_handle
 
 
 def dequantize(recv):
@@ -67,13 +67,10 @@ def run_case(args, rank, world, group, buffer, inputs, n):
     if rank == 0:
         print(f'[DeepEP][tokens={n}] correctness PASS routing_sha256={routing_sha256}', flush=True)
 
-    graph50 = bench_graph50(pair, reference)
-    if rank == 0:
-        samples = ', '.join(f'{x:.2f}' for x in graph50['slowest_rank_samples_us'])
-        print(f'[DeepEP][tokens={n}] slowest-rank samples(us)=[{samples}] '
-              f'mean +/- std={graph50["slowest_rank_mean_us"]:.2f} +/- '
-              f'{graph50["slowest_rank_std_us"]:.2f} us '
-              f'CV={graph50["slowest_rank_cv"]:.2%}', flush=True)
+    timing = benchmark_pair(
+        pair, reference, timing=args.timing, backend='deepep', rank=rank, tokens=n,
+        hidden=args.hidden, topk=args.num_topk,
+    )
 
     save_result({
         'backend': 'deepep', 'implementation': 'DeepEP LL',
@@ -84,7 +81,7 @@ def run_case(args, rank, world, group, buffer, inputs, n):
         'quant_type': 1, 'quant_group_size': 0,
         'routing_sha256': routing_sha256, 'input_sha256': digest(perf),
         'weights_sha256': digest(weights), 'deepep_path': deep_ep.__file__,
-        'correctness': True, 'graph50': graph50,
+        'correctness': True, **timing,
     }, args.output_dir)
 
 
@@ -117,6 +114,7 @@ if __name__ == '__main__':
                           ('num-topk', 8), ('seed', 1)]:
         p.add_argument('--' + name, type=int, default=default)
     p.add_argument('--cur-tokens', type=int, nargs='+', default=[1, 16, 32, 64, 128])
+    p.add_argument('--timing', choices=('graph50', 'event-profile'), default='graph50')
     p.add_argument('--output-dir')
     args = p.parse_args()
     world = int(__import__('os').environ.get('WORLD_SIZE', '1')) * args.num_processes
