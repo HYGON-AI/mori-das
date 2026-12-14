@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: MIT
+
 # DeepSeek-V4.1 test size: hidden=4096, top-k=6, experts=256.
 set -euo pipefail
 

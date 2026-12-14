@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: MIT
+
 # Run this comparison entry once on each host: node rank 0 on .32, rank 1 on .33.
 set -euo pipefail
 backend=${1:?Usage: bash run_compare.sh <deepep|mori> <node-rank> [test arguments]}

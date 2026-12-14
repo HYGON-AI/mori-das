@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: MIT
+
 """DeepEP LL comparison benchmark: INT8 per-token, EP16."""
 import argparse
 import hashlib

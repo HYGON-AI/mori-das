@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+// SPDX-License-Identifier: MIT
+
 #include "src/pybind/chunked_sync_bindings.hpp"
 
 #include <ATen/hip/HIPContext.h>

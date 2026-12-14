@@ -61,10 +61,18 @@ Copyright (c) 2026 Hygon Information Technology Co., Ltd.
 
 HYGON contributed the following changes to the ROCm/MORI v0.1.0 baseline:
 
-- HCU build and packaging support.
-- SHCA transport integration and MORI-SHMEM communication support.
-- Automatic GPU-NIC topology selection.
-- HCU InterNodeV1LLChunkedSync dispatch/combine support and its Python bindings.
+- HCU-specific CMake build and packaging adaptation:
+  - CMakeLists.txt: HIP/DTK configuration, HIP FP4 detection, and RDMA backend selection.
+  - examples/CMakeLists.txt: device linking for the HCU dispatch/combine example.
+  - src/application/CMakeLists.txt: SHCA/MLX5 provider integration, SDMA capability detection, and embedding the GPU-NIC topology probe.
+  - src/io/CMakeLists.txt and src/shmem/CMakeLists.txt: shared RDMA dependencies and HIP build integration.
+  - src/ops/CMakeLists.txt and src/pybind/CMakeLists.txt: registration of HCU ChunkedSync kernels and Python bindings.
+  - tests/cpp/CMakeLists.txt: registration of the GPU-NIC mapping test.
+- HYGON-authored SHCA RDMA backend for HCU, introduced in this branch. This includes the host provider, GPU-side RDMA primitives, and integration with MORI's RDMA and SHMEM layers.
+- HYGON-authored automatic GPU-NIC topology selection for HCU, including NIC mapping, topology configuration, the ahead-of-time build and embedding of the topology probe, and mapping tests.
+- HCU InterNodeV1LLChunkedSync dispatch/combine optimizations based on MORI's InterNodeV1LL implementation, including BF16 and single-chunk and multi-chunk quantized paths, and their Python bindings.
+- HCU ChunkedSync quantization helpers rewritten with reference to DeepEP's scaling and packing code.
+- HCU EP16 validation and comparison benchmark launchers.
 
 ## MORI 0.1 已适配组件
 

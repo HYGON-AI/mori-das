@@ -19,6 +19,12 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
+
+// Quantization helpers rewritten for HCU with reference to DeepEP's
+// csrc/kernels/utils.cuh and csrc/kernels/internode_ll.cu.
+// DeepEP copyright (c) 2025 DeepSeek. MIT license.
+// See THIRD_PARTY_NOTICES.md for source and license details.
+
 #pragma once
 
 #include <hip/hip_bfloat16.h>

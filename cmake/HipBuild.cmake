@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: MIT
+
 # Resolve explicit targets before enabling HIP; no device probe is needed when
 # cross-compiling for a supported target.
 if(GPU_TARGETS AND CMAKE_HIP_ARCHITECTURES AND

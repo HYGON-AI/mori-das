@@ -1,3 +1,6 @@
+// Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+// SPDX-License-Identifier: MIT
+
 // Independent ChunkedSync host pipelines. Device implementations live in the .cpp.
 #pragma once
 

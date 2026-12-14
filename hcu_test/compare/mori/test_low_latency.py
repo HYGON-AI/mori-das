@@ -1,3 +1,6 @@
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: MIT
+
 """Benchmark installed MORI InterNodeV1LLChunkedSync against DeepEP LL."""
 import argparse
 import os

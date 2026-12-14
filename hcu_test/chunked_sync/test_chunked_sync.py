@@ -1,3 +1,8 @@
+# Portions of the dequantization helpers are adapted from DeepEP tests/utils.py.
+# Copyright (c) 2025 DeepSeek
+# SPDX-License-Identifier: MIT
+# See THIRD_PARTY_NOTICES.md for provenance and the DeepEP license.
+
 import argparse
 import random
 import torch

@@ -1,4 +1,7 @@
 #!/usr/bin/env bash
+# Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+# SPDX-License-Identifier: MIT
+
 # Shared two-node runner. Prefer run_deepseek_v3.sh or run_deepseek_v4_1.sh.
 set -euo pipefail
 
