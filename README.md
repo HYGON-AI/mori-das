@@ -1,8 +1,6 @@
 # mori-das
 
-[English](#english) | [简体中文](#zh-cn)
-
-<a id="english"></a>
+[English](#english) | [简体中文](#简体中文)
 
 ## English
 
@@ -22,7 +20,7 @@ The HCU adaptation branches use fixed upstream release tags. The current baselin
 | Upstream baseline tags | [`v0.1.0`](https://github.com/ROCm/mori/tree/v0.1.0), [`v1.2.5`](https://github.com/ROCm/mori/tree/v1.2.5) |
 | Upstream baseline commits | `v0.1.0` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`v1.2.5` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
 | License | [MIT License](LICENSE) |
-| Upstream README snapshot | [README_ORIGIN.md](README_ORIGIN.md), from ROCm's upstream `main` at `7725ab80` |
+| Upstream README snapshot | [README_ORIGIN.md](README_ORIGIN.md), from ROCm's upstream `main` at `7725ab8061699ad428c395e8b7a73ac027470248` |
 
 ### Hygon contributions
 
@@ -63,7 +61,7 @@ The adaptation priorities are listed below. Developers interested in contributin
 
 Progress will be tracked on `mori-1.2.5-develop`. Include test results or reproduction steps with your patch.
 
-MORI-IO HCU support is currently outside the adaptation plan. Mooncake already provides similar functionality on HCU.
+MORI-IO HCU support is currently outside the adaptation plan. [Mooncake](https://github.com/HYGON-AI/mooncake-das) already provides similar functionality on HCU.
 
 ### Build and install
 
@@ -112,8 +110,6 @@ Both adaptation branches provide benchmark commands in `hcu_test/benchmark/READM
 
 ---
 
-<a id="zh-cn"></a>
-
 ## 简体中文
 
 `mori-das` 基于 [ROCm/MORI](https://github.com/ROCm/mori) 开源项目，开展如下工作：
@@ -132,7 +128,7 @@ HCU 适配分支以固定的上游发布 Tag 为基线。当前适配版本为 `
 | 上游基线 Tag     | [`v0.1.0`](https://github.com/ROCm/mori/tree/v0.1.0)、[`v1.2.5`](https://github.com/ROCm/mori/tree/v1.2.5) |
 | 上游基线 Commit  | `v0.1.0` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`v1.2.5` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
 | 许可证           | [MIT License](LICENSE)                                       |
-| 上游 README 备份 | [README_ORIGIN.md](README_ORIGIN.md)，来自 ROCm 上游 `main` 的 `7725ab80` 快照 |
+| 上游 README 备份 | [README_ORIGIN.md](README_ORIGIN.md)，来自 ROCm 上游 `main` 的 `7725ab8061699ad428c395e8b7a73ac027470248` 快照 |
 
 ### Hygon 贡献
 
@@ -173,7 +169,7 @@ MORI 1.2.5 的 EP-LL 以 [DeepEP `v1.2.1`](https://github.com/deepseek-ai/DeepEP
 
 后续进展将在 `mori-1.2.5-develop` 分支持续更新。提交补丁时，请附上测试结果或复现步骤。
 
-MORI-IO 暂无 HCU 适配计划。HCU 平台已可通过 Mooncake 使用同类功能。
+MORI-IO 暂无 HCU 适配计划。HCU 平台已可通过 [Mooncake](https://github.com/HYGON-AI/mooncake-das) 使用同类功能。
 
 ### 构建与安装
 
