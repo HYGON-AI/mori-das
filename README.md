@@ -50,6 +50,17 @@ MORI-EP、MORI-IO 和 Python API 等主体结构，并新增以下能力：
 - HCU `InterNodeV1LLChunkedSync` 独立执行路径；
 - 面向双机 16 卡低延迟 MoE 通信场景的测试与性能优化。
 
+### HYGON Contributions to MORI
+
+Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+
+HYGON contributed the following changes to the ROCm/MORI v0.1.0 baseline:
+
+- HCU build and packaging support.
+- SHCA transport integration and MORI-SHMEM communication support.
+- Automatic GPU-NIC topology selection.
+- HCU InterNodeV1LLChunkedSync dispatch/combine support and its Python bindings.
+
 ## MORI 0.1 已适配组件
 
 | 官方组件 | 上游定位 | HCU 适配进度 |

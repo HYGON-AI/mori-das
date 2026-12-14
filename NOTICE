@@ -1,0 +1,10 @@
+HYGON Contributions to MORI
+
+Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+
+HYGON contributed the following changes to the ROCm/MORI v0.1.0 baseline:
+
+- HCU build and packaging support.
+- SHCA transport integration and MORI-SHMEM communication support.
+- Automatic GPU-NIC topology selection.
+- HCU InterNodeV1LLChunkedSync dispatch/combine support and its Python bindings.
