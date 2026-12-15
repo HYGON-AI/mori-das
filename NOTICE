@@ -1,0 +1,11 @@
+HYGON 贡献
+
+Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+
+HYGON 基于 ROCm/MORI v1.2.5 完成以下 HCU 适配和公开测试工作：
+
+- CCO Fabric LSA：适配 `gfx938` 的 DTK Fabric 句柄、对称内存窗口和对端映射，并提供 CCO LSA 正确性测试。
+- CCO GDA 和 SDMA 测试适配：在 `hcu_test/cco-rdma/` 和 `hcu_test/cco-sdma/` 提供 HCU 本地入口、DTK/HCU CMake、CTest、MPI rank 和运行环境配置。上游测试源码保留原有 AMD 版权和 MIT 许可证声明。
+- MLX5 RDMA 和 SDMA：适配 `gfx936`、`gfx938` 的 RDMA、SDMA 队列、信号和 2D copy 路径。
+- DTK 构建和打包：为 `gfx936`、`gfx938` 配置 CMake、HIP SDK 检测、HIP FP4 类型探测、DMA-BUF 枚举和 CCO/SHMEM bitcode 构建。
+
