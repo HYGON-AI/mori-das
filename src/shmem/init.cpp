@@ -293,8 +293,9 @@ void MemoryStatesInit() {
   states->memoryStates = new MemoryStates();
   states->memoryStates->symmMemMgr =
       new application::SymmMemManager(*states->bootStates->bootNet, *context);
-  states->memoryStates->mrMgr =
-      new application::RdmaMemoryRegionManager(*context->GetRdmaDeviceContext());
+  if (auto* rdma = context->GetRdmaDeviceContext()) {
+    states->memoryStates->mrMgr = new application::RdmaMemoryRegionManager(*rdma);
+  }
 
   // Handle Isolation mode (no heap allocation needed)
   if (states->mode == ShmemMode::Isolation) {

@@ -289,14 +289,15 @@ application::SymmMemObjPtr ShmemQueryMemObjPtr(void* localPtr) {
 int ShmemBufferRegister(void* ptr, size_t size) {
   ShmemStates* states = ShmemStatesSingleton::GetInstance();
   states->CheckStatusValid();
-  states->memoryStates->mrMgr->RegisterBuffer(ptr, size);
+  // Local P2P communication does not need RDMA memory registration.
+  if (auto* manager = states->memoryStates->mrMgr) manager->RegisterBuffer(ptr, size);
   return 0;
 }
 
 int ShmemBufferDeregister(void* ptr, size_t size) {
   ShmemStates* states = ShmemStatesSingleton::GetInstance();
   states->CheckStatusValid();
-  states->memoryStates->mrMgr->DeregisterBuffer(ptr);
+  if (auto* manager = states->memoryStates->mrMgr) manager->DeregisterBuffer(ptr);
   return 0;
 }
 

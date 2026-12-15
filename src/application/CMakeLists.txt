@@ -89,3 +89,33 @@ endif()
 
 target_include_directories(mori_application PUBLIC ${TORCH_INCLUDE_DIRS})
 target_link_libraries(mori_application c10 torch torch_cpu c10_hip torch_hip)
+
+# Compile the private v1 SHMEM calibration module during the normal library build.
+get_filename_component(_topo_compiler_dir "${CMAKE_HIP_COMPILER}" DIRECTORY)
+find_program(MORI_TOPO_HIPCC hipcc
+  HINTS "${_topo_compiler_dir}/../../bin" "${ROCM_PATH}/bin" "$ENV{ROCM_PATH}/bin"
+  REQUIRED)
+separate_arguments(_topo_hip_flags NATIVE_COMMAND "${CMAKE_HIP_FLAGS}")
+set(_topo_arch_flags "")
+foreach(_arch IN LISTS CMAKE_HIP_ARCHITECTURES)
+  list(APPEND _topo_arch_flags "--offload-arch=${_arch}")
+endforeach()
+file(GLOB_RECURSE _topo_headers CONFIGURE_DEPENDS
+     "${CMAKE_SOURCE_DIR}/include/mori/*.hpp" "${CMAKE_SOURCE_DIR}/include/mori/*.h")
+set(_topo_image "${CMAKE_CURRENT_BINARY_DIR}/nic_probe.hsaco")
+set(_topo_embedded "${CMAKE_CURRENT_BINARY_DIR}/nic_probe_image.cpp")
+add_custom_command(OUTPUT "${_topo_image}"
+  COMMAND "${MORI_TOPO_HIPCC}" --genco ${_topo_arch_flags} ${_topo_hip_flags} -std=c++17 -O2
+          -DHIP_ENABLE_WARP_SYNC_BUILTINS
+          "$<$<BOOL:$<TARGET_PROPERTY:mori_application,COMPILE_DEFINITIONS>>:-D$<JOIN:$<TARGET_PROPERTY:mori_application,COMPILE_DEFINITIONS>,;-D>>"
+          "-I$<JOIN:$<TARGET_PROPERTY:mori_application,INCLUDE_DIRECTORIES>,;-I>"
+          "${CMAKE_CURRENT_SOURCE_DIR}/topology/nic_probe.hip" -o "${_topo_image}"
+  DEPENDS topology/nic_probe.hip topology/detail/probe_types.hpp ${_topo_headers}
+  COMMAND_EXPAND_LISTS VERBATIM)
+add_custom_command(OUTPUT "${_topo_embedded}"
+  COMMAND "${CMAKE_COMMAND}" "-DINPUT=${_topo_image}" "-DOUTPUT=${_topo_embedded}"
+          -P "${CMAKE_SOURCE_DIR}/cmake/EmbedTopologyProbe.cmake"
+  DEPENDS "${_topo_image}" "${CMAKE_SOURCE_DIR}/cmake/EmbedTopologyProbe.cmake"
+  VERBATIM)
+target_sources(mori_application PRIVATE topology/auto_select.cpp topology/nic_probe.cpp
+                                        "${_topo_embedded}")

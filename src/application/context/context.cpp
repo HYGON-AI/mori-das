@@ -40,6 +40,7 @@
 #include "mori/application/transport/sdma/anvil.hpp"
 #include "mori/application/utils/check.hpp"
 #include "mori/utils/mori_log.hpp"
+#include "mori/application/topology/auto_select.hpp"
 
 namespace mori {
 namespace application {
@@ -133,165 +134,88 @@ bool IsSDMAEnabled() {
   return getenv(varName) != nullptr;
 }
 
-namespace {
-
-struct StaticNicMapping {
-  std::string gpuBusId;
-  std::string nicName;
-  int configIndex{-1};
-};
-
-std::string NormalizeBusId(std::string busId) {
-  std::transform(busId.begin(), busId.end(), busId.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  return busId;
-}
-
-std::string GetGpuBusId(int deviceId) {
-  char busId[] = "00000000:00:00.0";
-  HIP_RUNTIME_CHECK(hipDeviceGetPCIBusId(busId, sizeof(busId), deviceId));
-  return NormalizeBusId(std::string(busId));
-}
-
-std::vector<StaticNicMapping> LoadStaticNicMappings(const std::string& path) {
-  std::vector<StaticNicMapping> mappings;
-  std::ifstream file(path);
-  if (!file.is_open()) {
-    return mappings;
-  }
-
-  std::string line;
-  while (std::getline(file, line)) {
-    auto comment = line.find('#');
-    if (comment != std::string::npos) line.resize(comment);
-
-    std::istringstream iss(line);
-    StaticNicMapping mapping;
-    if (!(iss >> mapping.gpuBusId >> mapping.nicName >> mapping.configIndex)) {
-      continue;
-    }
-    mapping.gpuBusId = NormalizeBusId(mapping.gpuBusId);
-    mappings.push_back(mapping);
-  }
-  return mappings;
-}
-
-bool SelectStaticNicFromConfig(const std::string& path, int deviceId,
-                               const ActiveDevicePortList& activeDevicePortList,
-                               RdmaDevice** device, int* portId, int* devicePortId,
-                               bool debugTransportInit) {
-  std::string gpuBusId = GetGpuBusId(deviceId);
-  std::vector<StaticNicMapping> mappings = LoadStaticNicMappings(path);
-  if (mappings.empty()) {
-    std::cerr << "[mori] static NIC config is empty or unreadable: " << path << std::endl;
-    return false;
-  }
-
-  for (const auto& mapping : mappings) {
-    if (mapping.gpuBusId != gpuBusId) continue;
-
-    for (size_t i = 0; i < activeDevicePortList.size(); ++i) {
-      auto& dp = activeDevicePortList[i];
-      if (dp.first->Name() != mapping.nicName) continue;
-
-      *device = dp.first;
-      *portId = dp.second;
-      *devicePortId = static_cast<int>(i);
-      if (debugTransportInit) {
-        std::cout << "[mori] static NIC match: gpu=" << gpuBusId << " deviceId=" << deviceId
-                  << " nic=" << (*device)->Name() << " port=" << *portId
-                  << " configIndex=" << mapping.configIndex
-                  << " config=" << path << std::endl;
-      }
-      return true;
-    }
-
-    std::cerr << "[mori] static NIC mapping found for gpu=" << gpuBusId
-              << " but active RDMA device/port is missing: nic=" << mapping.nicName
-              << " configIndex=" << mapping.configIndex << " config=" << path << std::endl;
-    return false;
-  }
-
-  std::cerr << "[mori] static NIC mapping not found for gpu=" << gpuBusId
-            << " deviceId=" << deviceId << " config=" << path << std::endl;
-  return false;
-}
-
-}  // namespace
-
 void Context::InitializePossibleTransports() {
   // Find my rank in node
   for (int i = 0; i <= LocalRank(); i++) {
     if (HostName() == hostnames[i]) rankInNode++;
   }
-  assert(rankInNode < 8);
 
-  // Init rdma context
-  rdmaContext.reset(new RdmaContext(RdmaBackendType::DirectVerbs));
-  const RdmaDeviceList& devices = rdmaContext->GetRdmaDeviceList();
-  ActiveDevicePortList activeDevicePortList = GetActiveDevicePortList(devices);
+  // Make the skip decision collectively: every rank must follow the same
+  // initialization collectives even if environment settings differ.
+  int p2pEnabled = !IsP2PDisabled();
+  std::vector<int> p2pSettings(WorldSize());
+  bootNet.Allgather(&p2pEnabled, p2pSettings.data(), sizeof(p2pEnabled));
+  const bool singleNode = std::all_of(hostnames.begin(), hostnames.end(),
+      [&](const std::string& host) { return host == HostName(); });
+  const bool localOnly = singleNode &&
+      std::all_of(p2pSettings.begin(), p2pSettings.end(), [](int enabled) { return enabled != 0; });
+  int portId = -1;
+  if (localOnly) {
+    MORI_APP_INFO("Single-node P2P: skipping RDMA initialization, NIC mapping and topology probe");
+  } else {
+    // Init rdma context
+    rdmaContext.reset(new RdmaContext(RdmaBackendType::DirectVerbs));
+    const RdmaDeviceList& devices = rdmaContext->GetRdmaDeviceList();
+    ActiveDevicePortList activeDevicePortList = GetActiveDevicePortList(devices);
 
-  if (rankInNode == 0) {
-    std::string rdma_devices;
-    if (activeDevicePortList.empty()) {
-      rdma_devices = "None";
+    if (rankInNode == 0) {
+      std::string rdma_devices;
+      if (activeDevicePortList.empty()) {
+        rdma_devices = "None";
+      } else {
+        for (size_t i = 0; i < activeDevicePortList.size(); ++i) {
+          if (i > 0) rdma_devices += ", ";
+          rdma_devices += activeDevicePortList[i].first->Name();
+        }
+      }
+      MORI_APP_INFO("rank {} RDMA devices: {}", LocalRank(), rdma_devices);
+    }
+
+    // Match HCU and NIC
+    const char* disableTopo = std::getenv("MORI_DISABLE_TOPO");
+    int devicePortId = -1;
+    RdmaDevice* device = nullptr;
+
+    const int measuredPort = SelectMeasuredNic(bootNet, activeDevicePortList, HostName(),
+                                                disableTopo != nullptr);
+    if (measuredPort >= 0) {
+      devicePortId = measuredPort;
+      device = activeDevicePortList[measuredPort].first;
+      portId = activeDevicePortList[measuredPort].second;
+      rdmaDeviceContext.reset(device->CreateRdmaDeviceContext());
+    } else if (disableTopo) {
+      std::cout << "MORI Topology detection is disabled, use static matching" << std::endl;
+      if (!activeDevicePortList.empty()) {
+        devicePortId = (rankInNode % activeDevicePortList.size());
+        device = activeDevicePortList[devicePortId].first;
+        portId = activeDevicePortList[devicePortId].second;
+        rdmaDeviceContext.reset(device->CreateRdmaDeviceContext());
+      }
     } else {
-      for (size_t i = 0; i < activeDevicePortList.size(); ++i) {
-        if (i > 0) rdma_devices += ", ";
-        rdma_devices += activeDevicePortList[i].first->Name();
+      int deviceId = -1;
+      HIP_RUNTIME_CHECK(hipGetDevice(&deviceId));
+      topo.reset(new TopoSystem());
+      std::string nicName = topo->MatchGpuAndNic(deviceId);
+      MORI_APP_TRACE("rank {} rankInNode {} matched nic {} for hcu {}", LocalRank(), rankInNode,
+                     nicName, deviceId);
+      for (int i = 0; i < activeDevicePortList.size(); i++) {
+        auto& dp = activeDevicePortList[i];
+        if (dp.first->Name() != nicName) continue;
+        device = dp.first;
+        portId = activeDevicePortList[i].second;
+        rdmaDeviceContext.reset(device->CreateRdmaDeviceContext());
+        devicePortId = i;
+        break;
       }
     }
-    MORI_APP_INFO("rank {} RDMA devices: {}", LocalRank(), rdma_devices);
-  }
 
-  // Match gpu and nic
-  const char* disableTopo = std::getenv("MORI_DISABLE_TOPO");
-  int portId = -1;
-  int devicePortId = -1;
-  RdmaDevice* device = nullptr;
+    if (device == nullptr) {
+      MORI_APP_INFO("rank {} rankInNode {} select no device", LocalRank(), rankInNode);
+    } else {
+      MORI_APP_INFO("rank {} rankInNode {} select device [{}] {}", LocalRank(), rankInNode,
+                    devicePortId, device->Name());
+    }
 
-  std::cout<< "使用 root/topo.config 指定的网卡："<<std::endl;
-
-  std::string staticNicConfig = "/root/topo.config";
-  int deviceId = -1;
-  HIP_RUNTIME_CHECK(hipGetDevice(&deviceId));
-      bool selected = SelectStaticNicFromConfig(staticNicConfig, deviceId, activeDevicePortList,
-                                            &device, &portId, &devicePortId, true);
-  if (!selected)
-    assert(false && "failed to select static NIC from MORI_STATIC_NIC_CONFIG/topo.config");
-  rdmaDeviceContext.reset(device->CreateRdmaDeviceContext());
-
-  // if (disableTopo) {
-  //   std::cout << "MORI Topology detection is disabled, use static matching" << std::endl;
-  //   if (!activeDevicePortList.empty()) {
-  //     devicePortId = (rankInNode % activeDevicePortList.size());
-  //     device = activeDevicePortList[devicePortId].first;
-  //     portId = activeDevicePortList[devicePortId].second;
-  //     rdmaDeviceContext.reset(device->CreateRdmaDeviceContext());
-  //   }
-  // } else {
-  //   int deviceId = -1;
-  //   HIP_RUNTIME_CHECK(hipGetDevice(&deviceId));
-  //   topo.reset(new TopoSystem());
-  //   std::string nicName = topo->MatchGpuAndNic(deviceId);
-  //   MORI_APP_TRACE("rank {} rankInNode {} matched nic {} for gpu {}", LocalRank(), rankInNode,
-  //                  nicName, deviceId);
-  //   for (int i = 0; i < activeDevicePortList.size(); i++) {
-  //     auto& dp = activeDevicePortList[i];
-  //     if (dp.first->Name() != nicName) continue;
-  //     device = dp.first;
-  //     portId = activeDevicePortList[i].second;
-  //     rdmaDeviceContext.reset(device->CreateRdmaDeviceContext());
-  //     devicePortId = i;
-  //     break;
-  //   }
-  // }
-
-  if (device == nullptr) {
-    MORI_APP_INFO("rank {} rankInNode {} select no device", LocalRank(), rankInNode);
-  } else {
-    MORI_APP_INFO("rank {} rankInNode {} select device [{}] {}", LocalRank(), rankInNode,
-                  devicePortId, device->Name());
   }
 
   int numQpPerPe = 4;
