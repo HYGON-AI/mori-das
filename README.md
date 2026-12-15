@@ -30,12 +30,14 @@ MORI `InterNodeV1LLChunkedSync` 独立三轮测试中，128 tokens/rank 的 E2E 
 - 支持 SHCA 与 MLX5 双 RDMA 后端；
 - 新增天龙 SHCA Host/Device RDMA Provider，并完成 MLX5 的 HCU 兼容修正；
 - 适配 MORI-SHMEM 的 SHCA/MLX5 GPU-initiated RDMA/IBGDA 路径；
+- 适配 MORI-EP 单节点 Dispatch/Combine；
 - 适配 MORI-EP 双节点 Dispatch/Combine；
 - 提供 Standard MoE 风格的 Python/C++ Dispatch/Combine 接口；
 - 新增 HCU 专属 `InterNodeV1LLChunkedSync` 独立执行路径；
 - 支持 BF16 Dispatch，以及 INT8/FP8 量化 Dispatch；
 - 支持 INT8 per-token Dispatch、BF16 Combine 的双机 EP16 场景；
 - 提供 MORI 单独调优测试，以及与 DeepEP 对齐输入和计时口径的对比测试。
+- 支持 HCU 与 SHCA、MLX5 的拓扑适配；
 
 ## 与上游 MORI 的关系
 
@@ -52,7 +54,7 @@ MORI-EP、MORI-IO 和 Python API 等主体结构，并新增以下能力：
 
 | 官方组件 | 上游定位 | HCU 适配进度 |
 |---|---|---|
-| MORI-EP | MoE Expert Parallel Dispatch/Combine 通信库 | 支持 `InterNodeV1LL` 的 HCU 运行，并新增 HCU 专属 `InterNodeV1LLChunkedSync` 执行路径 |
+| MORI-EP | MoE Expert Parallel Dispatch/Combine 通信库 | 支持 `InterNodeV1LL`、`IntraNode` 的 HCU 运行，并新增 HCU 专属 `InterNodeV1LLChunkedSync` 执行路径 |
 | MORI-SHMEM | 提供 OpenSHMEM 风格接口及 GPU-initiated RDMA 通信能力 | 支持基于天龙 SHCA 和 MLX5 两类 RDMA 后端的 IBGDA 通信 |
 | MORI-IO | 面向 KV Cache 传输的点对点通信库 | HCU 平台已有完成适配的 Mooncake 库提供同类能力，因此本项目暂不适配 MORI-IO |
 | MORI-CCL | 面向低延迟及定制场景的集合通信库 | 计划后续基于 MORI 1.2.5 版本开展 HCU 适配 |
