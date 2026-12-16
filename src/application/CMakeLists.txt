@@ -93,6 +93,16 @@ target_compile_options(mori_ibv_shim PRIVATE -fvisibility=hidden
 set_target_properties(mori_ibv_shim PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 set_source_files_properties(${MORI_APP_SOURCES} PROPERTIES LANGUAGE CXX)
+# Compile HCU-specific SDMA code in the host C++ translation unit.
+if(USE_ROCM)
+  foreach(_arch IN LISTS CMAKE_HIP_ARCHITECTURES)
+    string(REGEX REPLACE ":.*$" "" _sdma_arch "${_arch}")
+    if(_sdma_arch MATCHES "^gfx93[68]$")
+      set_property(SOURCE transport/sdma/anvil.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+                   "__${_sdma_arch}__")
+    endif()
+  endforeach()
+endif()
 find_library(HSA_RUNTIME_LIB hsa-runtime64 HINTS ${ROCM_PATH}/lib /opt/rocm/lib REQUIRED)
 
 # Application sources are compiled once (PIC) into an OBJECT library, shared by:

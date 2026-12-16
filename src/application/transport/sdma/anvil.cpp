@@ -36,6 +36,7 @@
 #include <iostream>
 #include <mutex>
 #include <stdexcept>
+#include <string_view>
 #include <unordered_map>
 
 #include "mori/utils/mori_log.hpp"
@@ -171,6 +172,28 @@ uint64_t kfdNodeProperty(int node, const char* name) {
   return it == props.end() ? 0 : it->second;
 }
 
+#if defined(__gfx938__)
+bool isGfx938SdmaNode(int srcNode) {
+  return kfdNodeProperty(srcNode, "gfx_target_version") == 90308;
+}
+
+auto makeGfx938SdmaEngineSelector(int srcNode, int dstNode, const std::vector<uint32_t>& engines) {
+  size_t firstEngine = 0;
+  uint64_t queuesPerEngine = 1;
+  // Loopback rotates one channel at a time. Other pairs skip the source node's
+  // slot and keep the peer's queues on its first engine until its budget is used.
+  if (srcNode != dstNode) {
+    firstEngine = static_cast<size_t>(dstNode) - (dstNode > srcNode);
+    queuesPerEngine = kfdNodeProperty(srcNode, "num_sdma_queues_per_engine");
+  }
+  return [firstEngine, queuesPerEngine, &engines](int channel) {
+    size_t engineIndex = firstEngine;
+    if (queuesPerEngine != 0) engineIndex += channel / queuesPerEngine;
+    return engines[engineIndex % engines.size()];
+  };
+}
+#endif
+
 // gpu_id has its own file, not a properties line; 0 for a CPU node.
 uint64_t kfdGpuId(int node) {
   std::ifstream f(kfdNodePath(node) + "/gpu_id");
@@ -224,6 +247,25 @@ uint32_t hsakmtNodeForKfdNode(int node) {
 
 }  // namespace
 
+hipError_t SdmaSignalMalloc(void** ptr, size_t size) {
+#if defined(__gfx938__) || defined(__gfx936__)
+  int device = 0;
+  hipError_t status = hipGetDevice(&device);
+  if (status != hipSuccess) return status;
+
+  // A multi-architecture build must use the policy for the GPU that owns the signal.
+  hipDeviceProp_t props{};
+  status = hipGetDeviceProperties(&props, device);
+  if (status != hipSuccess) return status;
+  const std::string_view target = props.gcnArchName;
+  const auto arch = target.substr(0, target.find(':'));
+  if (arch == "gfx938" || arch == "gfx936") {
+    return hipExtMallocWithFlags(ptr, size, hipDeviceMallocUncached);
+  }
+#endif
+  return hipMalloc(ptr, size);
+}
+
 SdmaQueue::SdmaQueue(uint32_t hsakmtNodeId, uint32_t engineId) {
   // Allocate SDMA queue buffer on device side, requires ExecuteAccess
   HsaMemFlags memFlags = {};
@@ -245,10 +287,19 @@ SdmaQueue::SdmaQueue(uint32_t hsakmtNodeId, uint32_t engineId) {
   // TODO needed here?
   memset(&queue_, 0, sizeof(HsaQueueResource));
 
+#if defined(__gfx936__)
+  // Older DTK/HYHAL selects the SDMA engine rather than taking an engine ID.
+  (void)engineId;
+  CHECK_HSAKMT_SUCCESS(hsaKmtCreateQueue(hsakmtNodeId, HSA_QUEUE_SDMA,
+                                         DEFAULT_QUEUE_PERCENTAGE, DEFAULT_PRIORITY, queueBuffer_,
+                                         SDMA_QUEUE_SIZE, nullptr, &queue_),
+                       "hsaKmtCreateQueue failed");
+#else
   CHECK_HSAKMT_SUCCESS(
       hsaKmtCreateQueueExt(hsakmtNodeId, HSA_QUEUE_SDMA_BY_ENG_ID, 100, HSA_QUEUE_PRIORITY_MAXIMUM,
                            engineId, queueBuffer_, SDMA_QUEUE_SIZE, nullptr, &queue_),
       "Failed");
+#endif
 
   // Populate Device Handle
   // TODO uncached
@@ -349,12 +400,27 @@ void AnvilLib::init() {
 
 bool AnvilLib::connect(int srcNode, int dstNode, int numChannels) {
   std::lock_guard<std::mutex> lock(channels_mutex_);
-  // Spread the channels across the engines recommended for this peer link. On
-  // MI350 the mask typically reports 2 engines per peer; on platforms with a
-  // single recommended engine all channels share it.
+  // Queues live in this process-global singleton and are shared across every
+  // Context/comm for this node pair (getSdmaQueue keys on KFD node ids, not on
+  // the comm), and are only reclaimed when the process exits. So create just the
+  // shortfall: appending on every connect() would pile up unused duplicate
+  // hardware queues (getSdmaQueue only ever indexes the first numChannels) and
+  // eventually exhaust the per-engine queue slots.
+  auto& channels = sdma_channels_[std::make_pair(srcNode, dstNode)];
+  const int firstMissingChannel = static_cast<int>(channels.size());
+  if (firstMissingChannel >= numChannels) return true;
+
+  const uint32_t hsakmtNode = hsakmtNodeForKfdNode(srcNode);
+#if defined(__gfx936__)
+  for (int c = firstMissingChannel; c < numChannels; ++c) {
+    channels.emplace_back(std::make_unique<SdmaQueue>(hsakmtNode, 0));
+    MORI_APP_DEBUG("SDMA queue: KFD node {} -> {}, channel {}, engine=auto", srcNode, dstNode, c);
+  }
+#else
+  const bool loopback = srcNode == dstNode;
   std::vector<uint32_t> engines;
   engines.reserve(2);
-  if (srcNode == dstNode) {
+  if (loopback) {
     // Loopback has no self io_link, so KFD recommends no engine. On gfx1250 each
     // engine holds only 6 queues and ROCr's blit queues already sit on the low
     // ones, so pinning every loopback channel to engine 0 hits NO_MEMORY at the
@@ -405,22 +471,22 @@ bool AnvilLib::connect(int srcNode, int dstNode, int numChannels) {
     engines.swap(evenEngines);
   }
 
-  int numEngines = static_cast<int>(engines.size());
-
-  // Queues live in this process-global singleton and are shared across every
-  // Context/comm for this node pair (getSdmaQueue keys on KFD node ids, not on
-  // the comm), and are only reclaimed when the process exits. So create just the
-  // shortfall: appending on every connect() would pile up unused duplicate
-  // hardware queues (getSdmaQueue only ever indexes the first numChannels) and
-  // eventually exhaust the per-engine queue slots.
-  auto& channels = sdma_channels_[std::make_pair(srcNode, dstNode)];
-  if (static_cast<int>(channels.size()) < numChannels) {
-    const uint32_t hsakmtNode = hsakmtNodeForKfdNode(srcNode);
-    for (int c = static_cast<int>(channels.size()); c < numChannels; ++c) {
-      uint32_t engineId = engines[c % numEngines];
+  auto appendMissingChannels = [&](auto selectEngine) {
+    for (int c = firstMissingChannel; c < numChannels; ++c) {
+      const uint32_t engineId = selectEngine(c);
       channels.emplace_back(std::make_unique<SdmaQueue>(hsakmtNode, engineId));
+      MORI_APP_DEBUG("SDMA queue: KFD node {} -> {}, channel {}, engine {}", srcNode, dstNode, c,
+                     engineId);
     }
+  };
+#if defined(__gfx938__)
+  if (isGfx938SdmaNode(srcNode)) {
+    appendMissingChannels(makeGfx938SdmaEngineSelector(srcNode, dstNode, engines));
+    return true;
   }
+#endif
+  appendMissingChannels([&engines](int c) { return engines[c % engines.size()]; });
+#endif
   return true;
 }
 

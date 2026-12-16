@@ -2063,7 +2063,7 @@ int ccoDevCommCreate(ccoComm* comm, const ccoDevCommRequirements* reqs, ccoDevCo
   sdma.sdmaNumQueue = static_cast<uint32_t>(comm->sdmaNumQueue);
   if (comm->sdmaNumQueue > 0) {
     size_t poolBytes = static_cast<size_t>(comm->lsaSize) * comm->sdmaNumQueue * sizeof(uint64_t);
-    HIP_RUNTIME_CHECK(hipMalloc(&sdma.signalBuf, poolBytes));
+    HIP_RUNTIME_CHECK(anvil::SdmaSignalMalloc(reinterpret_cast<void**>(&sdma.signalBuf), poolBytes));
     HIP_RUNTIME_CHECK(hipMemset(sdma.signalBuf, 0, poolBytes));
 
     // Use std::vector for host scratch so any exception thrown by

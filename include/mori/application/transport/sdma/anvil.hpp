@@ -159,6 +159,8 @@ class AnvilLib {
 
 extern AnvilLib& anvil;
 
+hipError_t SdmaSignalMalloc(void** ptr, size_t size);
+
 inline void checkHipError(hipError_t err, const char* msg, const char* file, int line) {
   if (err != hipSuccess) {
     std::cerr << "HIP error at " << file << ":" << line << " — " << msg << "\n"

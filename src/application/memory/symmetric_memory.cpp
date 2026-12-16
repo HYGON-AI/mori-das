@@ -298,7 +298,8 @@ SymmMemObjPtr SymmMemManager::RegisterSymmMemObj(void* localPtr, size_t size, bo
     }
 
     size_t signalArraySize = sizeof(HSAuint64) * numDevices * numOfQueuesPerDevice;
-    HIP_RUNTIME_CHECK(hipMalloc(&gpuMemObj->signalPtrs, signalArraySize));
+    HIP_RUNTIME_CHECK(
+        anvil::SdmaSignalMalloc(reinterpret_cast<void**>(&gpuMemObj->signalPtrs), signalArraySize));
     HIP_RUNTIME_CHECK(hipMemset(gpuMemObj->signalPtrs, 0, signalArraySize));
     HIP_RUNTIME_CHECK(hipMalloc(&gpuMemObj->expectSignalsPtr, signalArraySize));
     HIP_RUNTIME_CHECK(hipMemset(gpuMemObj->expectSignalsPtr, 0, signalArraySize));
