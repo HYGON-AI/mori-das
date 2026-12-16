@@ -739,6 +739,18 @@ RdmaEndpoint Mlx5DeviceContext::CreateRdmaEndpoint(const RdmaEndpointConfig& con
 
   endpoint.vendorId = RdmaDeviceVendorId::Mellanox;
 
+#if MORI_USE_DTK
+  if (config.onGpu) {
+    int deviceId = 0;
+    hipDeviceProp_t props{};
+    HIP_RUNTIME_CHECK(hipGetDevice(&deviceId));
+    HIP_RUNTIME_CHECK(hipGetDeviceProperties(&props, deviceId));
+    endpoint.wqHandle.gpuHdpReg = props.hdpMemFlushCntl;
+    MORI_APP_TRACE("MLX5 QP {} GPU {} HDP flush register: {}", qp->qpn, deviceId,
+                   static_cast<void*>(endpoint.wqHandle.gpuHdpReg));
+  }
+#endif
+
   endpoint.wqHandle.sqAddr = qp->GetSqAddress();
   endpoint.wqHandle.rqAddr = qp->GetRqAddress();
   endpoint.wqHandle.dbrRecAddr = qp->qpDbrUmemAddr;

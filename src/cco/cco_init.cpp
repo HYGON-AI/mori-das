@@ -1254,7 +1254,10 @@ static void CcoWindowRegisterMr(ccoComm* comm, ccoWindowHost* wh, bool isFabric,
   application::RdmaDeviceContext* rdmaDevCtx = comm->ctx->GetRdmaDeviceContext();
   if (rdmaDevCtx) {
     application::RdmaMemoryRegion mr;
-    if (isFabric) {
+    // GDA uses window offsets for both data and signals, including Fabric windows.
+    if (isFabric && comm->iovaZeroMode) {
+      mr = rdmaDevCtx->RegisterRdmaMemoryRegionIova0(wh->localPtr, wh->size);
+    } else if (isFabric) {
       mr = rdmaDevCtx->RegisterRdmaMemoryRegionAuto(wh->localPtr, wh->size);
     } else if (comm->iovaZeroMode) {
       mr = rdmaDevCtx->RegisterRdmaMemoryRegionDmabufIova0(wh->localPtr, wh->size, shareFd);

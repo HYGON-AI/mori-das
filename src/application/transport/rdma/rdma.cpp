@@ -464,6 +464,24 @@ application::RdmaMemoryRegion RdmaDeviceContext::RegisterRdmaMemoryRegion(void* 
   return handle;
 }
 
+application::RdmaMemoryRegion RdmaDeviceContext::RegisterRdmaMemoryRegionIova0(
+    void* ptr, size_t size, int accessFlag) {
+  const int effectiveAccessFlag = MaybeAddRelaxedOrderingFlag(accessFlag);
+  ibv_mr* mr = ibv_reg_mr_iova2(pd, ptr, size, 0, effectiveAccessFlag);
+  if (!mr) {
+    const int err = errno;
+    MORI_APP_ERROR(
+        "RegisterRdmaMemoryRegionIova0 failed! addr:{}, size:{}, accessFlag:{}, errno:{} ({}), "
+        "RLIMIT_MEMLOCK:{}. {}",
+        ptr, size, effectiveAccessFlag, err, strerror(err), MemlockLimitString(), kRegFailureHint);
+    std::abort();
+  }
+  MORI_APP_TRACE("RegisterRdmaMemoryRegionIova0, addr:{}, size:{}, iova:0, lkey:{}, rkey:{}",
+                 ptr, size, mr->lkey, mr->rkey);
+  mrPool.insert({ptr, mr});
+  return RdmaMemoryRegion{/*addr=*/0, mr->lkey, mr->rkey, mr->length};
+}
+
 application::RdmaMemoryRegion RdmaDeviceContext::RegisterRdmaMemoryRegionDmabuf(void* ptr,
                                                                                 size_t size,
                                                                                 int dmabuf_fd,

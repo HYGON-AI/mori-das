@@ -1215,7 +1215,7 @@ typedef struct CCO_SDMA_PKT_ATOMIC_TAG {
 // covers any tile of a [M, N] row-major matrix. Byte granular: x, pitch and
 // rect_x are in bytes, y and rect_y in rows. Pitch and rect fields are stored
 // minus one. Same layout as rocm-xio's SDMA_PKT_LINEAR_LARGE_SUB_WINDOW_COPY.
-// gfx9 (SDMA 4.4.x) only; gfx12.5 posts CCO_SDMA_PKT_COPY_LINEAR_RECT_GFX12.
+// gfx936, gfx938 and gfx1250 use architecture-specific sub_op 4 packets below.
 const unsigned int CCO_SDMA_SUBOP_COPY_LINEAR_LARGE_SUB_WINDOW = 36;
 const unsigned int CCO_SDMA_SUBOP_COPY_LINEAR_RECT = 4;
 
@@ -1251,6 +1251,54 @@ typedef struct CCO_SDMA_PKT_COPY_LARGE_SUB_WINDOW_TAG {
 } CCO_SDMA_PKT_COPY_LARGE_SUB_WINDOW;
 static_assert(sizeof(CCO_SDMA_PKT_COPY_LARGE_SUB_WINDOW) == 20 * sizeof(uint32_t),
               "SDMA large sub-window copy packet must be exactly 20 dwords");
+
+#if defined(__gfx938__) || defined(__gfx936__)
+// HCU LINEAR_SUB_WINDOW (sub_op 4). DW4/DW9 place pitch at bit 13.
+// Pitch, slice pitch and rectangle extents use element counts minus one.
+struct CCO_SDMA_PKT_COPY_LINEAR_RECT_HCU {
+  uint32_t op : 8;
+  uint32_t sub_op : 8;
+  uint32_t reserved_0 : 13;
+  uint32_t element : 3;
+
+  uint32_t src_addr_31_0;
+  uint32_t src_addr_63_32;
+  uint32_t src_offset_x : 14;
+  uint32_t reserved_1 : 2;
+  uint32_t src_offset_y : 14;
+  uint32_t reserved_2 : 2;
+  uint32_t src_offset_z : 11;
+  uint32_t reserved_3 : 2;
+  uint32_t src_pitch : 19;
+  uint32_t src_slice_pitch : 28;
+  uint32_t reserved_4 : 4;
+
+  uint32_t dst_addr_31_0;
+  uint32_t dst_addr_63_32;
+  uint32_t dst_offset_x : 14;
+  uint32_t reserved_5 : 2;
+  uint32_t dst_offset_y : 14;
+  uint32_t reserved_6 : 2;
+  uint32_t dst_offset_z : 11;
+  uint32_t reserved_7 : 2;
+  uint32_t dst_pitch : 19;
+  uint32_t dst_slice_pitch : 28;
+  uint32_t reserved_8 : 4;
+
+  uint32_t rect_x : 14;
+  uint32_t reserved_9 : 2;
+  uint32_t rect_y : 14;
+  uint32_t reserved_10 : 2;
+  uint32_t rect_z : 11;
+  uint32_t reserved_11 : 5;
+  uint32_t dst_swap : 2;
+  uint32_t reserved_12 : 6;
+  uint32_t src_swap : 2;
+  uint32_t reserved_13 : 6;
+};
+static_assert(sizeof(CCO_SDMA_PKT_COPY_LINEAR_RECT_HCU) == 13 * sizeof(uint32_t),
+              "HCU SDMA linear sub-window packet must be exactly 13 dwords");
+#endif
 
 // gfx12 2D copy (sub_op 4), ROCr's SDMA_PKT_COPY_LINEAR_RECT_GFX12. Counted in
 // elements of 1 << element bytes; bases are dword aligned, the rest of the start
@@ -1434,9 +1482,7 @@ __device__ __forceinline__ CCO_SDMA_PKT_ATOMIC ccoCreateAtomicIncPacket(HSAuint6
   return packet;
 }
 
-#if defined(__gfx1250__)
-using ccoSdmaCopy2DPacket = CCO_SDMA_PKT_COPY_LINEAR_RECT_GFX12;
-
+#if defined(__gfx938__) || defined(__gfx936__) || defined(__gfx1250__)
 // Largest element (log2 bytes, at most 16B) dividing the width, both pitches and
 // both sub-dword start offsets.
 __device__ __forceinline__ uint32_t ccoSdma2DElement(uintptr_t src, uint32_t srcPitch,
@@ -1445,6 +1491,51 @@ __device__ __forceinline__ uint32_t ccoSdma2DElement(uintptr_t src, uint32_t src
   return __builtin_ctz(widthBytes | srcPitch | dstPitch | uint32_t(src & 3) | uint32_t(dst & 3) |
                        16u);
 }
+#endif
+
+#if defined(__gfx938__) || defined(__gfx936__)
+using ccoSdmaCopy2DPacket = CCO_SDMA_PKT_COPY_LINEAR_RECT_HCU;
+constexpr uint32_t CCO_SDMA_HCU_MAX_PITCH = 1u << 19;
+constexpr uint32_t CCO_SDMA_HCU_MAX_SLICE = 1u << 28;
+
+__device__ __forceinline__ ccoSdmaCopy2DPacket
+ccoCreateCopy2DPacket(void* srcBuf, uint32_t srcPitch, void* dstBuf, uint32_t dstPitch,
+                      uint32_t widthBytes, uint32_t height) {
+  const uintptr_t src = reinterpret_cast<uintptr_t>(srcBuf);
+  const uintptr_t dst = reinterpret_cast<uintptr_t>(dstBuf);
+  const uint32_t e = ccoSdma2DElement(src, srcPitch, dst, dstPitch, widthBytes);
+  ccoSdmaCopy2DPacket packet = {};
+  packet.op = CCO_SDMA_OP_COPY;
+  packet.sub_op = CCO_SDMA_SUBOP_COPY_LINEAR_RECT;
+  packet.element = e;
+
+  // Dword-aligned bases plus the sub-dword offsets in elements.
+  packet.src_addr_31_0 = static_cast<uint32_t>(src) & ~3u;
+  packet.src_addr_63_32 = static_cast<uint32_t>(src >> 32);
+  packet.src_offset_x = (src & 3) >> e;
+  packet.dst_addr_31_0 = static_cast<uint32_t>(dst) & ~3u;
+  packet.dst_addr_63_32 = static_cast<uint32_t>(dst >> 32);
+  packet.dst_offset_x = (dst & 3) >> e;
+  packet.rect_x = (widthBytes >> e) - 1;
+
+  if ((srcPitch >> e) <= CCO_SDMA_HCU_MAX_PITCH && (dstPitch >> e) <= CCO_SDMA_HCU_MAX_PITCH) {
+    packet.src_pitch = (srcPitch >> e) - 1;
+    packet.dst_pitch = (dstPitch >> e) - 1;
+    packet.rect_y = height - 1;
+  } else {
+    // Step rows along Z for wide strides. Single-row pieces need no slice stride.
+    packet.src_pitch = CCO_SDMA_HCU_MAX_PITCH - 1;
+    packet.dst_pitch = CCO_SDMA_HCU_MAX_PITCH - 1;
+    if (height > 1) {
+      packet.src_slice_pitch = (srcPitch >> e) - 1;
+      packet.dst_slice_pitch = (dstPitch >> e) - 1;
+      packet.rect_z = height - 1;
+    }
+  }
+  return packet;
+}
+#elif defined(__gfx1250__)
+using ccoSdmaCopy2DPacket = CCO_SDMA_PKT_COPY_LINEAR_RECT_GFX12;
 
 // Both pitches fit the 16-bit field; otherwise rows step the slice pitch along z.
 __device__ __forceinline__ bool ccoSdma2DPitchFits(uint32_t srcPitch, uint32_t dstPitch,
@@ -1714,12 +1805,12 @@ inline __device__ void ccoSdmaWriteAtomic(uint32_t* queueBuf, uint64_t at, HSAui
   dst->vec[1] = ccoUint4{p[4], p[5], p[6], p[7]};
 }
 
-// A 2D copy is 80B (gfx12.5: 52B), so it takes a 128B (64B) slot, NOP-padded,
+// The 52B rect and 80B large packets take 64B and 128B slots, NOP-padded,
 // and the slot starts slot-aligned. The ring is a whole number of slots, so a
 // packet can never straddle the ring end, which a multi-unit packet at an
 // arbitrary unit could. A run reserves one slot less a unit of slack for that
 // alignment; whatever the alignment leaves over is NOP-filled after the run.
-#if defined(__gfx1250__)
+#if defined(__gfx938__) || defined(__gfx936__) || defined(__gfx1250__)
 constexpr uint64_t CCO_SDMA_2D_SLOT = 2 * CCO_SDMA_UNIT;
 #else
 constexpr uint64_t CCO_SDMA_2D_SLOT = 4 * CCO_SDMA_UNIT;
@@ -1763,7 +1854,23 @@ inline __device__ void ccoSdmaWriteCopy2D(uint32_t* queueBuf, uint64_t at, const
   }
 }
 
-#if defined(__gfx1250__)
+#if defined(__gfx938__) || defined(__gfx936__)
+__device__ __forceinline__ void ccoSdma2DPieceLimits(const ccoSdmaRect& r, uint32_t& maxW,
+                                                     uint32_t& maxH) {
+  const uint32_t e = ccoSdma2DElement(reinterpret_cast<uintptr_t>(r.src), r.srcPitch,
+                                      reinterpret_cast<uintptr_t>(r.dst), r.dstPitch, r.widthBytes);
+  maxW = (1u << 14) << e;
+  const uint32_t maxPitch = (r.srcPitch > r.dstPitch ? r.srcPitch : r.dstPitch) >> e;
+  if (maxPitch <= CCO_SDMA_HCU_MAX_PITCH) {
+    maxH = 1u << 14;
+  } else if (maxPitch <= CCO_SDMA_HCU_MAX_SLICE) {
+    maxH = 1u << 11;
+  } else {
+    maxH = 1;  // Advance the row addresses in software when neither stride field fits.
+  }
+  return;
+}
+#elif defined(__gfx1250__)
 // The most one gfx12 packet carries: 64Ki elements per row, and 64Ki rows -- 16Ki
 // once the pitch needs the slice field. Pieces of these sizes keep the element.
 __device__ __forceinline__ void ccoSdma2DPieceLimits(const ccoSdmaRect& r, uint32_t& maxW,
@@ -1773,9 +1880,11 @@ __device__ __forceinline__ void ccoSdma2DPieceLimits(const ccoSdmaRect& r, uint3
   maxW = 0x10000u << e;
   maxH = ccoSdma2DPitchFits(r.srcPitch, r.dstPitch, e) ? 0x10000u : 0x4000u;
 }
+#endif
 
+#if defined(__gfx938__) || defined(__gfx936__) || defined(__gfx1250__)
 // Piece i of r cut into maxW x maxH tiles, row-major with nx tiles per row.
-__device__ __forceinline__ ccoSdmaRect ccoSdma2DPiece(const ccoSdmaRect& r, uint32_t i, uint32_t nx,
+__device__ __forceinline__ ccoSdmaRect ccoSdma2DPiece(const ccoSdmaRect& r, uint64_t i, uint32_t nx,
                                                       uint32_t maxW, uint32_t maxH) {
   const uint32_t x = (i % nx) * maxW;
   const uint32_t y = (i / nx) * maxH;
@@ -2347,14 +2456,14 @@ __device__ inline void ccoSdmaDispatchPut2D(const ccoSdmaContext& s, int peer, u
   if constexpr (localSignal) localTarget = s.signalBuf + slot;
   if constexpr (remoteSignal) remoteTarget = s.peerSignalPtrs[peer] + slot;
   const uint32_t queueKey = static_cast<uint32_t>(peer) * n + static_cast<uint32_t>(queueId);
-#if defined(__gfx1250__)
+#if defined(__gfx938__) || defined(__gfx936__) || defined(__gfx1250__)
   // Past one packet's extents: split. Every lane posts its last piece in one
   // converged call, so a batch still carries one signal.
   uint32_t maxW, maxH;
   ccoSdma2DPieceLimits(rect, maxW, maxH);
   const uint32_t nx = static_cast<uint32_t>((uint64_t(rect.widthBytes) + maxW - 1) / maxW);
-  const uint32_t pieces = nx * ((rect.height + maxH - 1) / maxH);
-  for (uint32_t i = 0; i + 1 < pieces; i++)
+  const uint64_t pieces = nx * ((uint64_t(rect.height) + maxH - 1) / maxH);
+  for (uint64_t i = 0; i + 1 < pieces; i++)
     ccoSdmaPut2DThread<false, false, optFlags>(ccoSdma2DPiece(rect, i, nx, maxW, maxH),
                                                s.deviceHandles + peer * n, nullptr, nullptr, n,
                                                queueId, queueKey);
@@ -2642,10 +2751,10 @@ struct ccoSdma {
   }
 
   // put2d: local src -> peer dst, one rectangle of `height` rows x `widthBytes`
-  // in a single packet. Offsets locate the rectangle's first byte; pitches are
-  // the row strides of the two buffers, in bytes. Same Coop/signal/optFlags
-  // meaning as put(). At thread scope, lanes targeting the same (peer, queueId)
-  // are posted as one batch: one doorbell and one signal for all of them.
+  // split as needed to fit the packet fields. Offsets locate the first byte and
+  // pitches give the row strides in bytes. Same Coop/signal/optFlags as put().
+  // At thread scope, lanes targeting the same (peer, queueId) post one batch
+  // per piece and share the signal on the final piece.
   template <typename Coop = ccoCoopThread, bool localSignal = false, bool remoteSignal = false,
             uint32_t optFlags = ccoSdmaOptFlagsDefault>
   __device__ inline void put2d(int peer, ccoWindow_t dstWin, size_t dstOffset, uint32_t dstPitch,

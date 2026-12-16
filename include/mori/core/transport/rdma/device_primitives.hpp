@@ -22,6 +22,7 @@
 #pragma once
 
 #include "mori/core/transport/rdma/core_device_types.hpp"
+#include "mori/core/utils/utils.hpp"
 
 // using namespace mori::application;
 
@@ -205,8 +206,22 @@ template <ProviderType PrvdType>
 inline __device__ void RingDoorbell(void* dbr_addr, uint64_t dbr_val);
 
 template <ProviderType PrvdType>
+inline __device__ void RingDoorbell(const WorkQueueHandle& wq, uint64_t dbrVal) {
+  return RingDoorbell<PrvdType>(wq.dbrAddr, dbrVal);
+}
+
+template <ProviderType PrvdType>
 inline __device__ void UpdateDbrAndRingDbSend(void* dbrRecAddr, uint32_t wqeIdx, void* dbrAddr,
                                               uint64_t dbrVal, uint32_t* lockVar);
+
+template <ProviderType PrvdType>
+inline __device__ void UpdateDbrAndRingDbSend(WorkQueueHandle& wq, uint32_t wqeIdx, uint64_t dbrVal) {
+  AcquireLock(&wq.postSendLock);
+  UpdateSendDbrRecord<PrvdType>(wq.dbrRecAddr, wqeIdx);
+  __threadfence_system();
+  RingDoorbell<PrvdType>(wq, dbrVal);
+  ReleaseLock(&wq.postSendLock);
+}
 
 template <ProviderType PrvdType>
 inline __device__ void UpdateDbrAndRingDbRecv(void* dbrRecAddr, uint32_t wqeIdx, void* dbrAddr,

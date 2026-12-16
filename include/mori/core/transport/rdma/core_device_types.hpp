@@ -29,6 +29,7 @@
 #include <limits.h>
 #include <stdint.h>
 
+#include "mori/build_config.hpp"
 #include "mori/hip_compat.hpp"  // __device__ / __host__ (no-op under non-hipcc host parse)
 
 namespace mori {
@@ -125,7 +126,16 @@ struct WorkQueueHandle {
     uint64_t msnPack{0};
   };
   void* sqAddr{nullptr};
+#if MORI_USE_DTK && \
+    (!defined(__HIP_DEVICE_COMPILE__) || defined(__gfx936__) || defined(__gfx938__))
+  // Share the BNXT pointer slot so each GPU target has the same queue layout.
+  union {
+    uint32_t* gpuHdpReg{nullptr};  // MLX5 HDP flush register
+    void* msntblAddr;              // BNXT MSN table
+  };
+#else
   void* msntblAddr{nullptr};  // for bnxt
+#endif
   void* rqAddr{nullptr};
   void* dbrRecAddr{nullptr};
   void* dbrAddr{nullptr};

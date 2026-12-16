@@ -715,6 +715,24 @@ inline __device__ void RingDoorbell<ProviderType::MLX5>(void* dbrAddr, uint64_t 
   core::AtomicStoreSeqCstSystem(reinterpret_cast<uint64_t*>(dbrAddr), dbrVal);
 }
 
+#if MORI_USE_DTK && (defined(__gfx936__) || defined(__gfx938__))
+// Order the DBR update and complete the HDP flush before notifying the NIC.
+template <>
+inline __device__ void RingDoorbell<ProviderType::MLX5>(const WorkQueueHandle& wq, uint64_t dbrVal) {
+  __threadfence_system();
+  uint32_t* const gpuHdpReg = wq.gpuHdpReg;
+  if (gpuHdpReg != nullptr) {
+    __hip_atomic_store(gpuHdpReg, static_cast<uint32_t>(0x1), __ATOMIC_SEQ_CST,
+                       __HIP_MEMORY_SCOPE_SYSTEM);
+    volatile uint32_t hdpFlushReadback =
+        __hip_atomic_load(gpuHdpReg, __ATOMIC_SEQ_CST, __HIP_MEMORY_SCOPE_SYSTEM);
+    (void)hdpFlushReadback;
+  }
+  __threadfence_system();
+  return RingDoorbell<ProviderType::MLX5>(wq.dbrAddr, dbrVal);
+}
+#endif
+
 template <>
 inline __device__ void UpdateDbrAndRingDbSend<ProviderType::MLX5>(void* dbrRecAddr, uint32_t wqeIdx,
                                                                   void* dbrAddr, uint64_t dbrVal,

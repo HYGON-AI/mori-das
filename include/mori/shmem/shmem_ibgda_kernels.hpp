@@ -688,7 +688,7 @@ inline __device__ void ShmemPutMemNbiThreadKernelImpl(const application::SymmMem
 
       core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
       __threadfence_system();
-      core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+      core::RingDoorbell<PrvdType>(*wq, dbr_val);
       __threadfence_system();
 
       __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
@@ -868,7 +868,7 @@ inline __device__ void ShmemPutSizeImmNbiThreadKernelImpl(const application::Sym
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
     __threadfence_system();
-    core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
     __threadfence_system();
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
@@ -1139,7 +1139,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelImpl(
       core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_wqes);
       __threadfence_system();
       // Ring doorbell every iteration (dbr_val comes from PostWrite or signal WQE)
-      core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+      core::RingDoorbell<PrvdType>(*wq, dbr_val);
       __threadfence_system();
 
       __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
@@ -1375,7 +1375,7 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernelImpl(
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
     __threadfence_system();
-    core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
     __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -1558,7 +1558,7 @@ inline __device__ T ShmemAtomicTypeFetchThreadKernelImpl(const application::Symm
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
     __threadfence_system();
-    core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
     __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -1820,7 +1820,7 @@ inline __device__ void ShmemPutMemNbiThreadKernelAddrImpl(const void* dest, cons
 
       core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
       __threadfence_system();
-      core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+      core::RingDoorbell<PrvdType>(*wq, dbr_val);
       __threadfence_system();
 
       __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
@@ -1976,7 +1976,7 @@ inline __device__ void ShmemPutSizeImmNbiThreadKernelAddrImpl(const void* dest, 
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
     // __threadfence_system();
-    core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
     // __threadfence_system();
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
@@ -2233,7 +2233,7 @@ inline __device__ void ShmemPutMemNbiSignalThreadKernelAddrImpl(
 
       core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_wqes);
       __threadfence_system();
-      core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+      core::RingDoorbell<PrvdType>(*wq, dbr_val);
       __threadfence_system();
 
       __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
@@ -2446,7 +2446,7 @@ inline __device__ void ShmemAtomicSizeNonFetchThreadKernelAddrImpl(const void* d
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
     __threadfence_system();
-    core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
     __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -2593,7 +2593,7 @@ inline __device__ T ShmemAtomicTypeFetchThreadKernelAddrImpl(const void* dest, v
 
     core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
     __threadfence_system();
-    core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+    core::RingDoorbell<PrvdType>(*wq, dbr_val);
 
     __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
     __hip_atomic_store(&wq->dbTouchIdx, warp_sq_counter + num_active_lanes, __ATOMIC_RELAXED,
@@ -2807,7 +2807,7 @@ inline __device__ void ShmemGetMemNbiThreadKernelImpl(const application::SymmMem
 
       core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
       __threadfence_system();
-      core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+      core::RingDoorbell<PrvdType>(*wq, dbr_val);
       __threadfence_system();
 
       __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);
@@ -3020,7 +3020,7 @@ inline __device__ void ShmemGetMemNbiThreadKernelAddrImpl(void* dest, const void
 
       core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, warp_sq_counter + num_active_lanes);
       __threadfence_system();
-      core::RingDoorbell<PrvdType>(wq->dbrAddr, dbr_val);
+      core::RingDoorbell<PrvdType>(*wq, dbr_val);
       __threadfence_system();
 
       __hip_atomic_fetch_add(&cq->needConsIdx, 1, __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_AGENT);

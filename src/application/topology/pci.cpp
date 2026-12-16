@@ -49,6 +49,7 @@ namespace {
 constexpr const char* kSysfsPciDevices = "/sys/bus/pci/devices";
 
 // PCI configuration header offsets (PCI Local Bus Specification).
+constexpr off_t kCfgVendorId = 0x00;
 constexpr off_t kCfgHeaderType = 0x0e;
 constexpr off_t kCfgPrimaryBus = 0x18;
 constexpr off_t kCfgSecondaryBus = 0x19;
@@ -57,6 +58,8 @@ constexpr off_t kCfgSubordinateBus = 0x1a;
 constexpr uint8_t kHeaderTypeNormal = 0x00;
 constexpr uint8_t kHeaderTypeBridge = 0x01;
 
+constexpr uint16_t kVendorHygon = 0x1d94;
+constexpr uint16_t kClassCoprocessor = 0x0b40;
 constexpr uint16_t kClassBridgePci = 0x0604;
 constexpr uint8_t kBaseClassNetwork = 0x02;
 
@@ -68,6 +71,7 @@ struct SysfsPciDev {
   uint8_t bus{0};
   uint8_t dev{0};
   uint8_t func{0};
+  uint16_t vendorId{0};
   uint16_t deviceClass{0};  // class code without the programming interface byte
   NumaNodeId numaNode{-1};
   uint8_t headerType{0};
@@ -107,6 +111,7 @@ bool ReadSysfsPciDev(const std::string& name, SysfsPciDev& out) {
   close(fd);
   if (n != static_cast<ssize_t>(sizeof(cfg))) return false;
 
+  out.vendorId = cfg[kCfgVendorId] | (cfg[kCfgVendorId + 1] << 8);
   out.headerType = cfg[kCfgHeaderType] & 0x7f;
   out.primaryBus = cfg[kCfgPrimaryBus];
   out.secondaryBus = cfg[kCfgSecondaryBus];
@@ -352,6 +357,9 @@ static TopoNodePci* CreateTopoNodePciFrom(const SysfsPciDev& dev) {
     return TopoNodePci::CreateBridge(bus, numa);
   } else if (baseCls == kBaseClassNetwork) {
     return TopoNodePci::CreateNet(bus, numa);
+  } else if (cls == kClassCoprocessor && dev.vendorId == kVendorHygon) {
+    // Hygon gfx936 and gfx938 report the PCI co-processor class.
+    return TopoNodePci::CreateGpu(bus, numa);
   } else if (cls == 0x1200 || cls == 0x0300 || cls == 0x0302) {
     // 0x1200: Processing Accelerator (data-center GPUs)
     // 0x0300: VGA compatible controller (RDNA 4 consumer/workstation GPUs, e.g. R9700)

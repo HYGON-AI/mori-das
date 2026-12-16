@@ -228,6 +228,9 @@ class RdmaDeviceContext {
   // ibv_reg_mr only; aborts on failure.
   virtual RdmaMemoryRegion RegisterRdmaMemoryRegion(void* ptr, size_t size,
                                                     int accessFlag = MR_DEFAULT_ACCESS_FLAG);
+  // Register a GPU VA with zero-based IOVA for window-relative GDA addresses.
+  RdmaMemoryRegion RegisterRdmaMemoryRegionIova0(void* ptr, size_t size,
+                                                 int accessFlag = MR_DEFAULT_ACCESS_FLAG);
   virtual RdmaMemoryRegion RegisterRdmaMemoryRegionDmabuf(void* ptr, size_t size, int dmabuf_fd,
                                                           int accessFlag = MR_DEFAULT_ACCESS_FLAG);
   // dmabuf registration with iova=0 (CCO symmetric flat-VA path; BNXT GDA).

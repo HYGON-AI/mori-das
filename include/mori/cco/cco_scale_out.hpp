@@ -662,7 +662,7 @@ __device__ inline static void ringDoorbellWalk(core::WorkQueueHandle* wq, uint32
         core::UpdateSendDbrRecord<PrvdType>(wq->dbrRecAddr, dbrRecVal);
         __threadfence_system();
       }
-      core::RingDoorbell<PrvdType>(wq->dbrAddr, dbrVal);
+      core::RingDoorbell<PrvdType>(*wq, dbrVal);
     }
     mask &= ~(1ull << lane);
   }
