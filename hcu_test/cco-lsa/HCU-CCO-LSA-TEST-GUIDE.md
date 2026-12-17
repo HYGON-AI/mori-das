@@ -83,7 +83,7 @@ Mori device config: arch=gfx938, nic=..., define=...
 在仓库根目录执行（使用独立构建目录，避免覆盖原有产品构建 `build/`）：
 
 ```bash
-cd /root/a_mori_1.2.5_hygon/mori
+cd "$(git rev-parse --show-toplevel)"
 
 cmake -G Ninja -S . -B build-hcu-test \
   -DCMAKE_BUILD_TYPE=Release \
@@ -155,7 +155,7 @@ ctest -N -L hcu
 ### 4.1 运行完整套件（推荐）
 
 ```bash
-cd /root/a_mori_1.2.5_hygon/mori/build-hcu-test
+cd "$(git rev-parse --show-toplevel)/build-hcu-test"
 ctest -L hcu --output-on-failure
 ```
 
@@ -186,7 +186,7 @@ ctest -L hcu -R hcu_cco_lsa_barrier --output-on-failure  # LSA barrier
 cd build-hcu-test
 export CCO_GDR_CAPABLE=0 MORI_ENABLE_SDMA=0
 # 可选：指定 rendezvous 网卡；不设置时取第一个非 loopback 网卡
-export MORI_SOCKET_IFNAME=enp23s0u2c2
+export MORI_SOCKET_IFNAME=eth0
 
 # 单进程用例
 ./hcu_test/cco-lsa/test_hcu_fabric_abi
@@ -291,7 +291,7 @@ cmake -S . -B build-hcu-test \
 ```bash
 cd build-hcu-test
 ctest -L hcu --output-on-failure 2>&1 | tee "hcu-ctest-$(date +%Y%m%d-%H%M).log"
-git -C /root/a_mori_1.2.5_hygon/mori rev-parse HEAD
+git rev-parse HEAD
 ```
 
 ---
@@ -320,7 +320,7 @@ return rc;
 rank 0 找不到可用网卡或端口。显式指定一个 up 状态的物理网卡：
 
 ```bash
-export MORI_SOCKET_IFNAME=enp23s0u2c2   # 按现场网卡名替换
+export MORI_SOCKET_IFNAME=eth0   # 按现场网卡名替换
 ```
 
 多机场景必须保证该网卡地址在所有 rank 上可达。
