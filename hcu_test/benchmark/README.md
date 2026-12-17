@@ -11,13 +11,13 @@ ip -br -4 addr show up
 ip -4 route show
 ```
 
-选定 node0 后，查询各自到对端测试 IP 的路由。以下沿用原测试环境，换环境时填写实际地址。
+选定 node0 后，查询各自到对端测试 IP 的路由。下文的 `192.0.2.10`、`192.0.2.11` 和 `eth0`、`eth1` 仅为示例，执行前请替换为实际地址和网卡。
 
 ```bash
 # node0
-ip -4 route get 10.211.9.33
+ip -4 route get 192.0.2.11
 # node1
-ip -4 route get 10.211.9.32
+ip -4 route get 192.0.2.10
 ```
 
 两端的 `--master-addr` 都填 node1 可访问的 **node0 IP**，`--socket-iface` 各取本机路由输出的 `dev`。用 `ss -ltn` 查看 node0 的端口占用，同一个后端的两端使用同一端口。TCP 控制面网卡通过 `--socket-iface` 传入，数据面 SHCA 设备通过 `--rdma-devices` 传入，默认 `shca_0,shca_1,shca_2,shca_3`。
@@ -51,31 +51,31 @@ DeepEP 读取 `/root/topo.config`，可以为各节点用 `--deepep-topo-file` �
 **DeepEP · node0**
 
 ```bash
-./run_lowl.sh deepep 0 --master-addr 10.211.9.32 --master-port 29700 --socket-iface eth0
+./run_lowl.sh deepep 0 --master-addr 192.0.2.10 --master-port 29700 --socket-iface eth0
 ```
 
 **DeepEP · node1**
 
 ```bash
-./run_lowl.sh deepep 1 --master-addr 10.211.9.32 --master-port 29700 --socket-iface eth0
+./run_lowl.sh deepep 1 --master-addr 192.0.2.10 --master-port 29700 --socket-iface eth1
 ```
 
 **MORI · node0**
 
 ```bash
-./run_lowl.sh mori 0 --master-addr 10.211.9.32 --master-port 29800 --socket-iface eth0
+./run_lowl.sh mori 0 --master-addr 192.0.2.10 --master-port 29800 --socket-iface eth0
 ```
 
 **MORI · node1**
 
 ```bash
-./run_lowl.sh mori 1 --master-addr 10.211.9.32 --master-port 29800 --socket-iface eth0
+./run_lowl.sh mori 1 --master-addr 192.0.2.10 --master-port 29800 --socket-iface eth1
 ```
 
 加上 `--model v4` 可切换模型。在每条命令最后添加 `-- --cur-tokens 1 16 32 64 128 --max-tokens 128` 可在一次初始化后扫描多个 token 数。例如 MORI node0 的 V4.1 Flash 扫描命令：
 
 ```bash
-./run_lowl.sh mori 0 --master-addr 10.211.9.32 --socket-iface eth0 --model v4 --result-dir results/v4_sweep/mori_node0 -- --cur-tokens 1 16 32 64 128 --max-tokens 128
+./run_lowl.sh mori 0 --master-addr 192.0.2.10 --socket-iface eth0 --model v4 --result-dir results/v4_sweep/mori_node0 -- --cur-tokens 1 16 32 64 128 --max-tokens 128
 ```
 
 使用原有 Graph50×3 口径时，在两个后端的四条启动命令中都加上 `--timing graph50`。

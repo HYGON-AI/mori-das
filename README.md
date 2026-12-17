@@ -253,7 +253,6 @@ unset MORI_CHUNKED_SYNC_COMBINE_MODE
 | Python | CPython 3.10 |
 | MORI 版本 | `0.1.dev251+g26e02784d`，commit `26e02784d82825f42f8fa26666559aa9f49f239d` |
 | DeepEP 对比包 | `deep_ep_shca 1.1.1+das.opt1.dtk2604` |
-| DeepEP 源码基线 | commit `29cb937d91b278043b686b5f0c6dff848d5998c7` |
 
 本节全部实测数据来自 SHCA 环境，未提供 MLX5 的同口径对比数据。
 

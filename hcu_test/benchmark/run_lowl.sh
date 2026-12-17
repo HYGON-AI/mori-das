@@ -10,9 +10,9 @@ Usage: run_lowl.sh <deepep|mori> <node-rank> [options] [-- test options]
 EP16 uses two nodes, with 8 HCU workers on node 0 and 8 on node 1.
 
 Options:
-  --master-addr <ip>       Node 0 address (default: 10.211.9.32)
+  --master-addr <ip>       Node 0 address (required)
   --master-port <port>     Rendezvous port (default: DeepEP 29700, MORI 29800)
-  --socket-iface <name>    Local TCP interface (default: eth0)
+  --socket-iface <name>    Local TCP interface (required)
   --devices <list>         Eight comma-separated HCU indices (default: 0,1,2,3,4,5,6,7)
   --rdma-devices <list>    Comma-separated SHCA device names
   --deepep-topo-file <p>   DeepEP topology file (default: /root/topo.config)
@@ -51,8 +51,8 @@ case "$backend" in
 esac
 [[ $node_rank == 0 || $node_rank == 1 ]] || fail "node rank must be 0 or 1"
 
-master_addr=10.211.9.32
-socket_iface=eth0
+master_addr=
+socket_iface=
 devices=0,1,2,3,4,5,6,7
 rdma_devices=shca_0,shca_1,shca_2,shca_3
 topo_file=/root/topo.config
@@ -85,6 +85,9 @@ while (( $# )); do
     esac
 done
 
+[[ -n $master_addr ]] || fail "--master-addr is required"
+[[ -n $socket_iface ]] || fail "--socket-iface is required"
+
 case "$model" in
     v3) model_args=(--hidden 7168 --num-topk 8 --num-experts 256) ;;
     v4) model_args=(--hidden 4096 --num-topk 6 --num-experts 256) ;;
@@ -116,7 +119,7 @@ if [[ $backend == deepep ]]; then
 fi
 
 export MASTER_ADDR="$master_addr" MASTER_PORT="$master_port"
-export NCCL_SOCKET_IFNAME="$socket_iface" GLOO_SOCKET_IFNAME="$socket_iface"
+export MORI_TEST_SOCKET_IFNAME="$socket_iface"
 export HIP_VISIBLE_DEVICES="$devices" RESULT_DIR="$result_dir"
 export ROCSHMEM_ALLOWED_IBV_DEVICES="$rdma_devices" ROCSHMEM_TOPO_FILE_FORCE="$topo_file"
 export MORI_RDMA_DEVICES="$rdma_devices"

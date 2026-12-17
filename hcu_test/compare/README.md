@@ -31,27 +31,29 @@ replay 前将最终输出写成 NaN，随后检查 Graph 重放确实覆盖输�
 
 ## 节点和软件
 
-| node-rank | IP | 容器 | GPU |
-|---:|---|---|---:|
-| 0 | 10.211.9.32 | `lzc_p` | 8 |
-| 1 | 10.211.9.33 | `lzc_d0` | 8 |
+两端的 `MASTER_ADDR` 都填节点 0 的可达地址，`MORI_TEST_SOCKET_IFNAME` 填本机到对端的路由所用网卡。请按[网络配置步骤](../benchmark/README.md)替换示例地址和网卡。
 
-两机均使用已有 `/root/topo.config` 和 `shca_0,shca_1,shca_2,shca_3`，TCP 控制面
-使用 `eth0`。不要再用 `torchrun` 或 `mpirun` 包裹测试入口；Python 脚本会在每台
+| node-rank | 示例 IP | 示例网卡 | HCU 数量 |
+|---:|---|---|---:|
+| 0 | 192.0.2.10 | `eth0` | 8 |
+| 1 | 192.0.2.11 | `eth1` | 8 |
+
+两机默认使用 `/root/topo.config` 和 `shca_0,shca_1,shca_2,shca_3`。
+不要再用 `torchrun` 或 `mpirun` 包裹测试入口；Python 脚本会在每台
 机器内部 spawn 8 个进程。
 
-两个容器应全局安装以下 wheel：
+两个容器应安装相同版本的 wheel。历史测试使用以下文件：
 
 ```text
-/root/a_a_hygon_mori0.1开源/DeepEP/dist/deep_ep_shca-1.1.1+das.opt1.dtk2604-cp310-cp310-linux_x86_64.whl
-/root/a_a_hygon_mori0.1开源/mori/dist-standard-moe/mori-0.1.dev251+g26e02784d-cp310-cp310-linux_x86_64.whl
+deep_ep_shca-1.1.1+das.opt1.dtk2604-cp310-cp310-linux_x86_64.whl
+mori-0.1.dev251+g26e02784d-cp310-cp310-linux_x86_64.whl
 ```
 
 对比版本基线：
 
-| 实现 | 包版本 | 源码 commit |
+| 实现 | 包版本 | 来源 |
 |---|---|---|
-| DeepEP | `deep_ep_shca 1.1.1+das.opt1.dtk2604` | `29cb937d91b278043b686b5f0c6dff848d5998c7` |
+| DeepEP | `deep_ep_shca 1.1.1+das.opt1.dtk2604` | [第三方声明](../../THIRD_PARTY_NOTICES.md#deepep-测试与量化代码) |
 | MORI | `0.1.dev251+g26e02784d` | `26e02784d82825f42f8fa26666559aa9f49f239d` |
 
 MORI wheel 必须启用 `ENABLE_STANDARD_MOE_ADAPT=ON`；当前标准包 SHA256 为：
@@ -77,7 +79,8 @@ MORI wheel 必须启用 `ENABLE_STANDARD_MOE_ADAPT=ON`；当前标准包 SHA256 
 ```bash
 # 两个实现共用
 export HSA_USE_SVM=0 HSA_FORCE_FINE_GRAIN_PCIE=1
-export NCCL_SOCKET_IFNAME=eth0 GLOO_SOCKET_IFNAME=eth0 NCCL_IB_DISABLE=1
+export NCCL_SOCKET_IFNAME="$MORI_TEST_SOCKET_IFNAME" GLOO_SOCKET_IFNAME="$MORI_TEST_SOCKET_IFNAME"
+export NCCL_IB_DISABLE=1
 export OMP_NUM_THREADS=1
 
 # DeepEP
@@ -99,39 +102,25 @@ export MORI_RDMA_DEVICES=shca_0,shca_1,shca_2,shca_3
 
 ## 运行
 
-先把相同的 `compare/` 目录同步到两个容器，例如
-`/root/hcu_compare_run/compare`。确认 16 张 GPU 空闲后，分别在两台宿主机同时启动
-DeepEP：
+在两端容器的仓库根目录执行 `cd hcu_test/compare`。先在各节点执行对应的 DeepEP 命令。
 
 ```bash
-# 10.211.9.32
-docker exec lzc_p bash -lc '
-  cd /root/hcu_compare_run/compare
-  RESULT_DIR=/root/hcu_compare_run/results/deepep_node0 bash run_compare.sh deepep 0
-'
-
-# 10.211.9.33
-docker exec lzc_d0 bash -lc '
-  cd /root/hcu_compare_run/compare
-  RESULT_DIR=/root/hcu_compare_run/results/deepep_node1 bash run_compare.sh deepep 1
-'
+# 节点 0
+MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 bash run_compare.sh deepep 0
+# 节点 1
+MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 bash run_compare.sh deepep 1
 ```
 
-等待两边退出码均为 0，再分别启动 MORI：
+两端都成功退出后，再运行 MORI。
 
 ```bash
-# 10.211.9.32
-docker exec lzc_p bash -lc '
-  cd /root/hcu_compare_run/compare
-  RESULT_DIR=/root/hcu_compare_run/results/mori_node0 bash run_compare.sh mori 0
-'
-
-# 10.211.9.33
-docker exec lzc_d0 bash -lc '
-  cd /root/hcu_compare_run/compare
-  RESULT_DIR=/root/hcu_compare_run/results/mori_node1 bash run_compare.sh mori 1
-'
+# 节点 0
+MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 bash run_compare.sh mori 0
+# 节点 1
+MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 bash run_compare.sh mori 1
 ```
+
+默认结果目录为 `./results/<后端>_node<节点编号>`。复测时使用 `RESULT_DIR` 指定新目录。
 
 每个 token 完成后，node 0 终端直接输出类似：
 
@@ -141,15 +130,15 @@ docker exec lzc_d0 bash -lc '
 
 ## 汇总对比
 
-将四个结果目录放到同一容器后执行：
+将节点 1 的两个结果目录复制到节点 0 的 `hcu_test/compare/results/`，在节点 0 的 `hcu_test/compare/` 下执行：
 
 ```bash
-python3 /root/hcu_compare_run/compare/summarize_compare.py \
-  --deepep /root/hcu_compare_run/results/deepep_node0 \
-            /root/hcu_compare_run/results/deepep_node1 \
-  --mori   /root/hcu_compare_run/results/mori_node0 \
-            /root/hcu_compare_run/results/mori_node1 \
-  --output /root/hcu_compare_run/results/comparison.csv
+python3 ./summarize_compare.py \
+  --deepep ./results/deepep_node0 \
+            ./results/deepep_node1 \
+  --mori   ./results/mori_node0 \
+            ./results/mori_node1 \
+  --output ./results/comparison.csv
 ```
 
 汇总脚本检查 16 rank 完整性、正确性、固定 INT8 per-token 配置，以及两个后端的
@@ -161,8 +150,4 @@ JSON。任一节点非零退出、缺 rank 或哈希不匹配时，不应使用�
 ## 已完成的双 size 测试
 
 2026-12-10 已按上述 Graph50×3 口径完成 `7168/8/256` 和 `4096/6/256` 两组测试。
-完整结果、CSV、两节点原始日志与归档校验值见：
-
-```text
-/root/hcu_compare_results/graph50x3_two_sizes/REPORT.md
-```
+性能汇总见[仓库 README](../../README.md)。原始日志未随仓库提供。

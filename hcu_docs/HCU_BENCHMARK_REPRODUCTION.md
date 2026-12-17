@@ -22,7 +22,7 @@
 | Dispatch / Combine | INT8 per-token / BF16 |
 | Python | CPython 3.10 |
 | MORI | `0.1.dev251+g26e02784d`，commit `26e02784d82825f42f8fa26666559aa9f49f239d` |
-| DeepEP | `deep_ep_shca 1.1.1+das.opt1.dtk2604`，源码基线 commit `29cb937d91b278043b686b5f0c6dff848d5998c7` |
+| DeepEP | `deep_ep_shca 1.1.1+das.opt1.dtk2604` |
 
 两个节点必须安装同一份 MORI wheel；运行对比测试时，还必须安装同一份
 DeepEP SHCA wheel。MORI wheel 必须使用 `ENABLE_STANDARD_MOE_ADAPT=ON` 和
@@ -40,15 +40,16 @@ DeepEP 和 MORI 必须使用相同的 input、routing 和 weights。DeepEP 对�
 
 ## 环境变量
 
-`hcu_test/chunked_sync` 和 `hcu_test/compare` 的启动器会设置所需变量。对比测试的
-关键配置如下：
+两端的 `MASTER_ADDR` 都填节点 0 的可达地址，`MORI_TEST_SOCKET_IFNAME` 填本机到对端的路由所用网卡。请按[网络配置步骤](../hcu_test/benchmark/README.md)替换示例地址和网卡。
+
+以下命令均从仓库根目录开始执行。启动器自动设置以下对比测试变量，无需提前导出。
 
 ```bash
 # 两个实现共用
 export HSA_USE_SVM=0
 export HSA_FORCE_FINE_GRAIN_PCIE=1
-export NCCL_SOCKET_IFNAME=eth0
-export GLOO_SOCKET_IFNAME=eth0
+export NCCL_SOCKET_IFNAME="$MORI_TEST_SOCKET_IFNAME"
+export GLOO_SOCKET_IFNAME="$MORI_TEST_SOCKET_IFNAME"
 export NCCL_IB_DISABLE=1
 export OMP_NUM_THREADS=1
 
@@ -81,32 +82,29 @@ export MORI_RDMA_DEVICES=shca_0,shca_1,shca_2,shca_3
 - 两个节点的 wheel、测试代码、`topo.config` 和运行参数完全一致；
 - 本轮使用的控制端口和结果目录未被占用。
 
-`chunked_sync` 启动器会检查相关进程和 HCU 利用率；只有在已通过其他方式
-确认资源隔离时，才可使用 `CHECK_HCU_IDLE=0` 跳过检查。`compare/run_compare.sh`
-会检查残留测试进程，但正式对比前仍必须在两节点使用 `hy-smi` 确认 16 张 HCU 空闲。
+启动器不检查进程或 HCU 占用，请在启动前自行确认资源可用。
 
 ## 复现 MORI ChunkedSync 独立测试
 
-测试入口位于 [`hcu_test/chunked_sync/`](../hcu_test/chunked_sync/README.md)。两节点只有
-`BASE_RANK` 不同，其他参数必须一致。
+测试入口位于 [`hcu_test/chunked_sync/`](../hcu_test/chunked_sync/README.md)。两端使用相同的模型、端口和测试参数，分别设置 `BASE_RANK`、本地网卡和日志目录。
 
 ### DeepSeek-V3 size
 
 节点 0：
 
 ```bash
-cd /path/to/mori/hcu_test/chunked_sync
-MORI_TEST_LOG_DIR=/path/to/results/v3/round1/node0 \
-BASE_RANK=0 MASTER_ADDR=<node0-ip> MASTER_PORT=6768 \
+cd hcu_test/chunked_sync
+MORI_TEST_LOG_DIR=./results/v3/round1/node0 \
+BASE_RANK=0 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 MASTER_PORT=6768 \
   bash run_deepseek_v3.sh
 ```
 
 节点 1：
 
 ```bash
-cd /path/to/mori/hcu_test/chunked_sync
-MORI_TEST_LOG_DIR=/path/to/results/v3/round1/node1 \
-BASE_RANK=8 MASTER_ADDR=<node0-ip> MASTER_PORT=6768 \
+cd hcu_test/chunked_sync
+MORI_TEST_LOG_DIR=./results/v3/round1/node1 \
+BASE_RANK=8 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 MASTER_PORT=6768 \
   bash run_deepseek_v3.sh
 ```
 
@@ -115,18 +113,22 @@ max-token/rank=128。正式数据要求独立启动 3 轮；每轮使用新的�
 
 ### DeepSeek-V4.1 size
 
-如需测试 hidden=4096、top-k=6、experts=256，将两个节点的入口同时改为：
+如需测试 hidden=4096、top-k=6、experts=256，在两端进入 `hcu_test/chunked_sync` 后分别执行对应命令。
 
 ```bash
-bash run_deepseek_v4_1.sh
+# 节点 0
+BASE_RANK=0 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 MASTER_PORT=6868 bash run_deepseek_v4_1.sh
+# 节点 1
+BASE_RANK=8 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 MASTER_PORT=6868 bash run_deepseek_v4_1.sh
 ```
 
-调整 cur-token 时，两个节点必须设置相同的 `NUM_TOKENS` 和 `MAX_NUM_TOKENS`：
+调整 token 数时，两端的 `NUM_TOKENS` 和 `MAX_NUM_TOKENS` 必须一致。以下以 V3 为例。
 
 ```bash
-NUM_TOKENS=32 MAX_NUM_TOKENS=128 \
-  BASE_RANK=<0-or-8> MASTER_ADDR=<node0-ip> MASTER_PORT=<port> \
-  bash run_deepseek_v3.sh
+# 节点 0
+NUM_TOKENS=32 MAX_NUM_TOKENS=128 BASE_RANK=0 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 MASTER_PORT=6968 bash run_deepseek_v3.sh
+# 节点 1
+NUM_TOKENS=32 MAX_NUM_TOKENS=128 BASE_RANK=8 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 MASTER_PORT=6968 bash run_deepseek_v3.sh
 ```
 
 ### 独立测试统计口径
@@ -165,18 +167,18 @@ MoE 通信结果比较，不代表实际 RDMA 传输字节数、协议开销或 
 节点 0：
 
 ```bash
-cd /path/to/mori/hcu_test/compare
-MASTER_ADDR=<node0-ip> MASTER_PORT=29700 \
-RESULT_DIR=/path/to/results/deepep_node0 \
+cd hcu_test/compare
+MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 MASTER_PORT=29700 \
+RESULT_DIR=./results/deepep_node0 \
   bash run_compare.sh deepep 0
 ```
 
 节点 1：
 
 ```bash
-cd /path/to/mori/hcu_test/compare
-MASTER_ADDR=<node0-ip> MASTER_PORT=29700 \
-RESULT_DIR=/path/to/results/deepep_node1 \
+cd hcu_test/compare
+MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 MASTER_PORT=29700 \
+RESULT_DIR=./results/deepep_node1 \
   bash run_compare.sh deepep 1
 ```
 
@@ -187,18 +189,18 @@ RESULT_DIR=/path/to/results/deepep_node1 \
 节点 0：
 
 ```bash
-cd /path/to/mori/hcu_test/compare
-MASTER_ADDR=<node0-ip> MASTER_PORT=29800 \
-RESULT_DIR=/path/to/results/mori_node0 \
+cd hcu_test/compare
+MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 MASTER_PORT=29800 \
+RESULT_DIR=./results/mori_node0 \
   bash run_compare.sh mori 0
 ```
 
 节点 1：
 
 ```bash
-cd /path/to/mori/hcu_test/compare
-MASTER_ADDR=<node0-ip> MASTER_PORT=29800 \
-RESULT_DIR=/path/to/results/mori_node1 \
+cd hcu_test/compare
+MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 MASTER_PORT=29800 \
+RESULT_DIR=./results/mori_node1 \
   bash run_compare.sh mori 1
 ```
 
@@ -212,11 +214,14 @@ DeepEP 和 MORI 均追加相同参数，并使用新端口和结果目录：
 
 ### 汇总对比结果
 
+将节点 1 的两个结果目录复制到节点 0 的 `hcu_test/compare/results/` 后，在节点 0 汇总。
+
 ```bash
-python3 hcu_test/compare/summarize_compare.py \
-  --deepep /path/to/results/deepep_node0 /path/to/results/deepep_node1 \
-  --mori   /path/to/results/mori_node0   /path/to/results/mori_node1 \
-  --output /path/to/results/comparison.csv
+cd hcu_test/compare
+python3 ./summarize_compare.py \
+  --deepep ./results/deepep_node0 ./results/deepep_node1 \
+  --mori   ./results/mori_node0   ./results/mori_node1 \
+  --output ./results/comparison.csv
 ```
 
 汇总脚本会检查：

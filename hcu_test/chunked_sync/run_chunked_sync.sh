@@ -12,7 +12,11 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 : "${NUM_TOPK:?NUM_TOPK must be set by a model-size wrapper}"
 : "${NUM_EXPERTS:?NUM_EXPERTS must be set by a model-size wrapper}"
 
-export MASTER_ADDR="${MASTER_ADDR:-10.211.9.32}"
+export MASTER_ADDR="${MASTER_ADDR:?Set MASTER_ADDR to the node0 address}"
+if [[ -n ${MORI_TEST_SOCKET_IFNAME:-} ]]; then
+  export NCCL_SOCKET_IFNAME="$MORI_TEST_SOCKET_IFNAME"
+  export GLOO_SOCKET_IFNAME="$MORI_TEST_SOCKET_IFNAME"
+fi
 export MASTER_PORT="${MASTER_PORT:-6768}"
 export NUM_NODES="${NUM_NODES:-2}"
 export HSA_USE_SVM="${HSA_USE_SVM:-0}"
@@ -57,25 +61,6 @@ if [[ -v MORI_CHUNKED_SYNC_COMBINE_MODE ]]; then
     *) echo "Invalid MORI_CHUNKED_SYNC_COMBINE_MODE" >&2; exit 2 ;;
   esac
   export MORI_CHUNKED_SYNC_COMBINE_MODE
-fi
-
-# Keep the previous environment variable as a fallback for existing launchers.
-if [[ "${CHECK_HCU_IDLE:-${CHECK_DCU_IDLE:-1}}" == 1 ]]; then
-  if ps -eo args | grep -E 'test_chunked_sync.py|test_low_latency.py|spawn_main|pretrain_gpt' | grep -v grep; then
-    echo "Existing HCU test or training process found" >&2
-    exit 20
-  fi
-  preflight_file=$(mktemp)
-  trap 'rm -f "$preflight_file"' EXIT
-  hy-smi | tee "$preflight_file"
-  awk '$1 ~ /^[0-7]$/ {
-         v=$6; u=$7; gsub(/%/, "", v); gsub(/%/, "", u);
-         if (v+0 > 0 || u+0 > 0) busy=1
-       }
-       END {exit busy}' "$preflight_file" || {
-    echo "HCU memory or compute units are in use" >&2
-    exit 21
-  }
 fi
 
 log_root="${MORI_TEST_LOG_DIR:-./logs/${MODEL_NAME}}"

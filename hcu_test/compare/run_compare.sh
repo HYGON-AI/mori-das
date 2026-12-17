@@ -2,7 +2,6 @@
 # Copyright (c) 2026 Hygon Information Technology Co., Ltd.
 # SPDX-License-Identifier: MIT
 
-# Run this comparison entry once on each host: node rank 0 on .32, rank 1 on .33.
 set -euo pipefail
 backend=${1:?Usage: bash run_compare.sh <deepep|mori> <node-rank> [test arguments]}
 node_rank=${2:?Missing node rank}
@@ -11,12 +10,16 @@ shift 2
 [[ "$node_rank" == 0 || "$node_rank" == 1 ]] || { echo 'node-rank must be 0 or 1' >&2; exit 2; }
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 
-export MASTER_ADDR=${MASTER_ADDR:-10.211.9.32}
+export MASTER_ADDR="${MASTER_ADDR:?Set MASTER_ADDR to the node0 address}"
+if [[ -n ${MORI_TEST_SOCKET_IFNAME:-} ]]; then
+    export NCCL_SOCKET_IFNAME="$MORI_TEST_SOCKET_IFNAME"
+    export GLOO_SOCKET_IFNAME="$MORI_TEST_SOCKET_IFNAME"
+fi
 export WORLD_SIZE=2 RANK=$node_rank
 export HIP_VISIBLE_DEVICES=${HIP_VISIBLE_DEVICES:-0,1,2,3,4,5,6,7}
 export HSA_USE_SVM=0 HSA_FORCE_FINE_GRAIN_PCIE=1
-export NCCL_SOCKET_IFNAME=${NCCL_SOCKET_IFNAME:-eth0}
-export GLOO_SOCKET_IFNAME=${GLOO_SOCKET_IFNAME:-eth0}
+: "${NCCL_SOCKET_IFNAME:?Set MORI_TEST_SOCKET_IFNAME or NCCL_SOCKET_IFNAME}"
+: "${GLOO_SOCKET_IFNAME:?Set MORI_TEST_SOCKET_IFNAME or GLOO_SOCKET_IFNAME}"
 export NCCL_IB_DISABLE=1 OMP_NUM_THREADS=1 PYTHONUNBUFFERED=1
 export TORCH_CPP_LOG_LEVEL=ERROR NCCL_DEBUG=WARN RCCL_DEBUG=WARN
 unset PYTHONPATH ROCSHMEM_IPC_MNVL ROCSHMEM_IPC_MNVL_NPES DEEP_EP_NORMAL_MNVL
@@ -49,10 +52,6 @@ timing=${BENCHMARK_TIMING:-graph50}
 printf 'backend=%s node_rank=%s result_dir=%s timing=%s\n' \
     "$backend" "$node_rank" "$run_dir" "$timing"
 
-if ps -eo args | grep -E 'python[^ ]* .*([/]test_low_latency.py|spawn_main|pretrain_gpt)' | grep -v -E 'grep|bash -lc'; then
-    echo 'Existing GPU test/training process found; use an idle container.' >&2
-    exit 1
-fi
 if [[ $node_rank == 0 ]]; then
     python3 -c 'import socket,os; s=socket.socket(); s.bind(("0.0.0.0",int(os.environ["MASTER_PORT"]))); s.close()'
 fi

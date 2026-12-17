@@ -4,15 +4,41 @@ Copyright (c) 2026 Hygon Information Technology Co., Ltd.
 
 HYGON contributed the following changes to the ROCm/MORI v0.1.0 baseline:
 
-- HCU-specific CMake build and packaging adaptation:
-  - CMakeLists.txt: HIP/DTK configuration, HIP FP4 detection, and RDMA backend selection.
-  - examples/CMakeLists.txt: device linking for the HCU dispatch/combine example.
-  - src/application/CMakeLists.txt: SHCA/MLX5 provider integration, SDMA capability detection, and embedding the GPU-NIC topology probe.
-  - src/io/CMakeLists.txt and src/shmem/CMakeLists.txt: shared RDMA dependencies and HIP build integration.
-  - src/ops/CMakeLists.txt and src/pybind/CMakeLists.txt: registration of HCU ChunkedSync kernels and Python bindings.
-  - tests/cpp/CMakeLists.txt: registration of the GPU-NIC mapping test.
-- HYGON-authored SHCA RDMA backend for HCU, introduced in this branch. This includes the host provider, GPU-side RDMA primitives, and integration with MORI's RDMA and SHMEM layers.
-- HYGON-authored automatic GPU-NIC topology selection for HCU, including NIC mapping, topology configuration, the ahead-of-time build and embedding of the topology probe, and mapping tests.
-- HCU InterNodeV1LLChunkedSync dispatch/combine optimizations based on MORI's InterNodeV1LL implementation, including BF16 and single-chunk and multi-chunk quantized paths, and their Python bindings.
+- HCU architecture and DTK build support in the upstream CMake files (H2):
+  - CMakeLists.txt: Validate HIP target architectures, detect FP4 support, and select mutually exclusive SHCA or MLX5 backends.
+  - src/application/CMakeLists.txt: Select RDMA providers, check SDMA queue support, and compile and embed the topology probe for the selected architectures.
+  - examples/CMakeLists.txt: Avoid duplicate device symbols on older DTK versions by using the transitive dependencies of mori_ops.
+  - src/io/CMakeLists.txt: Link MORI-IO through the shared RDMA dependency target instead of hard-coding MLX5.
+  - src/shmem/CMakeLists.txt: Compile init.cpp with HIP and link MORI-SHMEM through the shared RDMA dependency target.
+  - src/ops/CMakeLists.txt: Conditionally build the BF16 and quantized ChunkedSync implementations for supported RDMA backends.
+  - src/pybind/CMakeLists.txt: Build the ChunkedSync Python bindings under the same conditions as the kernels.
+  - tests/cpp/CMakeLists.txt: Build the GPU-NIC mapping test and register it with CTest.
+- HYGON developed the SHCA RDMA backend for HCU and integrated it with MORI RDMA and SHMEM.
+  The two host files retain AMD and Hygon notices. The device primitives carry the Hygon notice.
+  All three files use the MIT license. See THIRD_PARTY_NOTICES.md for the SHCA SDK.
+  - include/mori/application/transport/rdma/providers/shca/shca.hpp
+  - src/application/transport/rdma/providers/shca/shca.cpp
+  - include/mori/core/transport/rdma/providers/shca/shca_device_primitives.hpp
+- HYGON developed automatic GPU-NIC topology selection for HCU (H1, MIT).
+  The selector maximizes the total measured probe score while keeping the number of HCUs
+  assigned to each NIC within one of the others. It saves the mapping for later initialization.
+  - cmake/EmbedTopologyProbe.cmake
+  - include/mori/application/topology/auto_select.hpp
+  - src/application/topology/auto_select.cpp
+  - src/application/topology/detail/config_file.hpp
+  - src/application/topology/detail/mapping.hpp
+  - src/application/topology/detail/nic_probe.hpp
+  - src/application/topology/detail/probe_types.hpp
+  - src/application/topology/nic_probe.cpp
+  - src/application/topology/nic_probe.hip
+  - tests/cpp/application/test_nic_mapping.cpp
+- HYGON adapted MORI InterNodeV1LL for HCU ChunkedSync dispatch and combine.
+  Source: https://github.com/ROCm/mori/blob/13ec475cf7503453bf2e236799b57e0b6c3429e8/src/ops/dispatch_combine/internode_v1.cpp
+  The following files retain the Advanced Micro Devices, Inc. copyright and MIT license notices.
+  - src/ops/dispatch_combine/chunked_sync_internal.hpp — Internal parameters, buffers and synchronization state.
+  - src/ops/dispatch_combine/hcu_chunked_sync_bf16.cpp — BF16 dispatch and combine.
+  - src/ops/dispatch_combine/hcu_chunked_sync_quant_multi.cpp — Multi-chunk quantization, pipelining and synchronization.
+  - src/ops/dispatch_combine/hcu_chunked_sync_quant_single.cpp — Single-chunk quantization and dispatch overlap.
+  HYGON also added Python bindings for ChunkedSync.
 - HCU ChunkedSync quantization helpers rewritten with reference to DeepEP's scaling and packing code.
 - HCU EP16 validation and comparison benchmark launchers.

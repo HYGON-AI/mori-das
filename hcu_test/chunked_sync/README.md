@@ -41,28 +41,24 @@ launch 参数。
 - 两节点安装同一份启用了 `ENABLE_STANDARD_MOE_ADAPT=ON` 和 `USE_SHCA=ON`
   的 MORI wheel；
 - 两节点均有可用的 `/root/topo.config`；
-- 控制面默认通过节点 0 的 `10.211.9.32` 建立；
+- 两端使用相同的 `MASTER_ADDR` 和 `MASTER_PORT`；
 - 天龙设备默认使用 `shca_0,shca_1,shca_2,shca_3`。
 
-启动器默认在运行前检查测试/训练进程以及 `hy-smi` 中的 VRAM/HCU 利用率；发现
-HCU 被占用便退出。仅在已通过其他方式确认资源隔离时，才使用
-`CHECK_HCU_IDLE=0` 跳过检查。
+两端的 `MASTER_ADDR` 都填节点 0 的可达地址，`MORI_TEST_SOCKET_IFNAME` 填本机到对端的路由所用网卡。请按[网络配置步骤](../benchmark/README.md)替换示例地址和网卡。
 
 ## 默认测试
 
-两个节点必须使用相同脚本、参数和环境变量，同时启动；只有 `BASE_RANK` 不同。
+在两个节点的仓库根目录分别执行 `cd hcu_test/chunked_sync`。两端使用相同的模型和测试参数，节点 0 设置 `BASE_RANK=0`，节点 1 设置 `BASE_RANK=8`。
 
 DeepSeek-V3：
 
 ```bash
-# 节点 0：10.211.9.32
-cd /root/a_a_hygon_mori0.1开源/mori/hcu_test/chunked_sync
-BASE_RANK=0 MASTER_ADDR=10.211.9.32 MASTER_PORT=6768 \
+# 节点 0
+BASE_RANK=0 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 MASTER_PORT=6768 \
   bash run_deepseek_v3.sh
 
-# 节点 1：10.211.9.33
-cd /root/a_a_hygon_mori0.1开源/mori/hcu_test/chunked_sync
-BASE_RANK=8 MASTER_ADDR=10.211.9.32 MASTER_PORT=6768 \
+# 节点 1
+BASE_RANK=8 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 MASTER_PORT=6768 \
   bash run_deepseek_v3.sh
 ```
 
@@ -70,11 +66,11 @@ DeepSeek-V4.1：
 
 ```bash
 # 节点 0
-BASE_RANK=0 MASTER_ADDR=10.211.9.32 MASTER_PORT=6868 \
+BASE_RANK=0 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 MASTER_PORT=6868 \
   bash run_deepseek_v4_1.sh
 
 # 节点 1
-BASE_RANK=8 MASTER_ADDR=10.211.9.32 MASTER_PORT=6868 \
+BASE_RANK=8 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 MASTER_PORT=6868 \
   bash run_deepseek_v4_1.sh
 ```
 
@@ -106,8 +102,8 @@ logs/deepseek_v4_1/tokens_<N>/rank_<R>.log
 例如测试多 Chunk 回退：
 
 ```bash
-MORI_CHUNKED_SYNC_IMPL=2 BASE_RANK=0 bash run_deepseek_v3.sh  # 节点 0
-MORI_CHUNKED_SYNC_IMPL=2 BASE_RANK=8 bash run_deepseek_v3.sh  # 节点 1
+MORI_CHUNKED_SYNC_IMPL=2 BASE_RANK=0 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 bash run_deepseek_v3.sh  # 节点 0
+MORI_CHUNKED_SYNC_IMPL=2 BASE_RANK=8 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 bash run_deepseek_v3.sh  # 节点 1
 ```
 
 ### Combine 模式
@@ -121,8 +117,8 @@ MORI_CHUNKED_SYNC_IMPL=2 BASE_RANK=8 bash run_deepseek_v3.sh  # 节点 1
 例如：
 
 ```bash
-MORI_CHUNKED_SYNC_COMBINE_MODE=uncached BASE_RANK=0 bash run_deepseek_v4_1.sh
-MORI_CHUNKED_SYNC_COMBINE_MODE=uncached BASE_RANK=8 bash run_deepseek_v4_1.sh
+MORI_CHUNKED_SYNC_COMBINE_MODE=uncached BASE_RANK=0 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 bash run_deepseek_v4_1.sh
+MORI_CHUNKED_SYNC_COMBINE_MODE=uncached BASE_RANK=8 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 bash run_deepseek_v4_1.sh
 ```
 
 不要把不同实现或 Combine 模式的日志写到同一目录。可用
@@ -149,9 +145,9 @@ MORI_CHUNKED_SYNC_COMBINE_MODE=uncached BASE_RANK=8 bash run_deepseek_v4_1.sh
 
 ```bash
 NUM_TOKENS=32 MORI_TEST_SKIP_PROFILE=1 \
-  BASE_RANK=0 MASTER_PORT=6968 bash run_deepseek_v3.sh  # 节点 0
+  BASE_RANK=0 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth0 MASTER_PORT=6968 bash run_deepseek_v3.sh  # 节点 0
 NUM_TOKENS=32 MORI_TEST_SKIP_PROFILE=1 \
-  BASE_RANK=8 MASTER_PORT=6968 bash run_deepseek_v3.sh  # 节点 1
+  BASE_RANK=8 MASTER_ADDR=192.0.2.10 MORI_TEST_SOCKET_IFNAME=eth1 MASTER_PORT=6968 bash run_deepseek_v3.sh  # 节点 1
 ```
 
 节点 1 必须使用完全相同的 `NUM_TOKENS`、`MAX_NUM_TOKENS` 和性能选项。
