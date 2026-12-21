@@ -53,5 +53,5 @@ The HCU core test directly verifies that `ccoCommCreate()` selected the Fabric
 handle type before exercising the CCO/LSA lifecycle. Production fallback
 behavior is not changed for test enforcement.
 
-Before running the suite, independently verify that the required gfx938 DCUs
+Before running the suite, independently verify that the required gfx938 HCUs
 are idle. gfx936 is compile-only and must not run these cases.

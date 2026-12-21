@@ -1,5 +1,20 @@
 <h1 align="center">MORI</h1>
 
+## Hygon HCU adaptation
+
+This branch is based on ROCm/MORI `v1.2.5` and contains Hygon HCU adaptations for CCO, SDMA, MLX5 RDMA, DTK build detection, and the corresponding CCO/SDMA/RDMA validation tests.
+
+| Item | Reference |
+| --- | --- |
+| Upstream project | [ROCm/MORI](https://github.com/ROCm/mori) |
+| Upstream tag | `v1.2.5` |
+| Upstream baseline commit | `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
+| License | [MIT License](LICENSE) |
+| Third-party notices | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
+
+Modified by Hygon Information Technology Co., Ltd.
+
+
 ## News
 
 - **[2026/10]** 🔥 MoRI UMBP Empowers AMD Instinct™ MI355X GPU to Demonstrate Token-per-Dollar TCO Leadership on the Public AgentX Leaderboard ([blog](https://www.amd.com/en/developer/resources/technical-articles/2026/mori-umbp-empowers-amd-instinct-gpus.html)).

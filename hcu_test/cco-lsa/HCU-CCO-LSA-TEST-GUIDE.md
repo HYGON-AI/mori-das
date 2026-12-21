@@ -46,7 +46,7 @@ echo "$DTK_VERSION"                 # 期望 dtk2610
 /opt/dtk/bin/hy-smi        # 或 /opt/dtk/bin/rocm-smi
 ```
 
-确认 2-rank 用例至少 2 张、8-rank 用例至少 8 张 gfx938 DCU 处于空闲状态
+确认 2-rank 用例至少 2 张、8-rank 用例至少 8 张 gfx938 HCU 处于空闲状态
 （`HCU%` 接近 0、显存占用接近 0）。测试按 local rank 映射
 `hipSetDevice(localRank % deviceCount)`，不会主动抢占已有进程。
 
@@ -159,7 +159,7 @@ cd "$(git rev-parse --show-toplevel)/build-hcu-test"
 ctest -L hcu --output-on-failure
 ```
 
-建议串行执行（默认 `-j1`），避免多组 8-rank 用例同时占用 DCU。
+建议串行执行（默认 `-j1`），避免多组 8-rank 用例同时占用 HCU。
 
 CTest 已为每个 MPI 用例注入：
 
@@ -330,7 +330,7 @@ export MORI_SOCKET_IFNAME=eth0   # 按现场网卡名替换
 Fabric ABI 探测失败，优先检查：
 
 - 当前运行设备确实是 gfx938，而非 gfx936；
-- DCU 未被其他进程占用（`hy-smi`），必要时复位；
+- HCU 未被其他进程占用（`hy-smi`），必要时复位；
 - DTK 驱动与 runtime 版本匹配（`/opt/dtk` 环境变量、`LD_LIBRARY_PATH`）。
 
 ### 7.4 `[ROCT-Thunk-Interface ... WARNING]: Version mismatch`
