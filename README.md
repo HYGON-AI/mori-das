@@ -11,15 +11,18 @@
 
 ### Upstream and license
 
-The HCU adaptation branches use fixed upstream release tags. The current baselines are `v0.1.0` and `v1.2.5`.
+The HCU adaptation branches use fixed upstream baselines. The public `main` branch uses the ROCm/MORI `main` branch baseline listed below, while the development branches use the fixed release tags.
 
 | **Item** | **Reference** |
 | --- | --- |
 | Upstream project | MORI |
 | Upstream repository | [ROCm/mori](https://github.com/ROCm/mori) |
-| Upstream baseline tags | [`v0.1.0`](https://github.com/ROCm/mori/tree/v0.1.0), [`v1.2.5`](https://github.com/ROCm/mori/tree/v1.2.5) |
-| Upstream baseline commits | `v0.1.0` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`v1.2.5` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
+| Upstream branch | `main` |
+| Upstream baseline commit for `main` | `61c489c1cdc220b521d95140897d1fca90e69704` |
+| Upstream baseline tags for development branches | [`v0.1.0`](https://github.com/ROCm/mori/tree/v0.1.0), [`v1.2.5`](https://github.com/ROCm/mori/tree/v1.2.5) |
+| Development branch baseline commits | `mori-0.1-develop` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`mori-1.2.5-develop` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
 | License | [MIT License](LICENSE) |
+| Third-party notices | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) |
 | Upstream README snapshot | [README_ORIGIN.md](README_ORIGIN.md), from ROCm's upstream `main` at `7725ab8061699ad428c395e8b7a73ac027470248` |
 
 Third-party component sources, licenses, and copyright notices are listed in [Third-Party Notices](THIRD_PARTY_NOTICES.md).
@@ -44,12 +47,12 @@ Hygon's original contributions include the following.
 
 - Adapt the DTK build for `gfx936` and `gfx938`.
 - Adapt CCO symmetric memory and Fabric LSA for `gfx938` supernodes and provide CCO/LSA correctness tests.
+- Adapt MORI-CCO SDMA and IBGDA communication paths for HCU and provide correctness and performance validation.
 
 #### Planned work for MORI 1.2.5
 
 The adaptation priorities are listed below. Developers interested in contributing are welcome to claim a module and work on HCU compatibility or performance optimizations.
 
-- **MORI-CCO** Adapt the SDMA and IBGDA communication paths for HCU and add correctness and performance coverage.
 - **EP v1 and EP v2** Adapt and optimize additional kernel types.
 - **MORI-CCL** Adapt collective operations for HCU and validate single-host and cross-host configurations.
 - **MORI-Fused** Adapt and benchmark fused operators for HCU.
@@ -104,15 +107,18 @@ MORI 1.2.5 provides CCO/LSA correctness tests.
 
 ### 上游来源与许可证
 
-HCU 适配分支以固定的上游发布 Tag 为基线。当前适配版本为 `v0.1.0` 和 `v1.2.5`。
+HCU 适配分支以固定的上游基线为依据。公开 `main` 分支使用下表所列的 ROCm/MORI `main` 基线，开发分支使用固定发布 Tag。
 
 | **项目**         | **信息**                                                     |
 | ---------------- | ------------------------------------------------------------ |
 | 上游项目         | MORI                                                         |
 | 上游仓库         | [ROCm/mori](https://github.com/ROCm/mori)                    |
-| 上游基线 Tag     | [`v0.1.0`](https://github.com/ROCm/mori/tree/v0.1.0)、[`v1.2.5`](https://github.com/ROCm/mori/tree/v1.2.5) |
-| 上游基线 Commit  | `v0.1.0` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`v1.2.5` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
+| 上游分支         | `main`                                                       |
+| `main` 上游基线 Commit | `61c489c1cdc220b521d95140897d1fca90e69704`              |
+| 开发分支上游基线 Tag | [`v0.1.0`](https://github.com/ROCm/mori/tree/v0.1.0)、[`v1.2.5`](https://github.com/ROCm/mori/tree/v1.2.5) |
+| 开发分支上游基线 Commit | `mori-0.1-develop` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`mori-1.2.5-develop` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
 | 许可证           | [MIT License](LICENSE)                                       |
+| 第三方声明       | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)            |
 | 上游 README 备份 | [README_ORIGIN.md](README_ORIGIN.md)，来自 ROCm 上游 `main` 的 `7725ab8061699ad428c395e8b7a73ac027470248` 快照 |
 
 第三方组件的来源、许可证和版权声明见 [第三方声明](THIRD_PARTY_NOTICES.md)。
@@ -137,12 +143,12 @@ Hygon 原创贡献包括：
 
 - 适配 `gfx936` 和 `gfx938` 的 DTK 构建。
 - 适配 `gfx938` 超节点上的 CCO 对称内存与 Fabric LSA 路径，并提供 CCO/LSA 正确性测试。
+- 适配 HCU 上 MORI-CCO 的 SDMA 和 IBGDA 通信路径，并提供正确性与性能验证。
 
 #### MORI 1.2.5 后续工作
 
 后续适配计划如下。欢迎感兴趣的开发者认领对应模块，参与 HCU 适配与性能优化。
 
-- **MORI-CCO** 适配 HCU 上的 SDMA 和 IBGDA 通信路径，并补充正确性与性能验证。
 - **EP v1 和 EP v2** 适配和优化各类内核。
 - **MORI-CCL** 适配 HCU 集合通信算子，逐步验证单机和跨节点场景。
 - **MORI-Fused** 开展面向 HCU 的融合算子适配与性能验证。
