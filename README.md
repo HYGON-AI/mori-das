@@ -7,7 +7,7 @@
 `mori-das` builds on the open-source MORI project. [ROCm/MORI](https://github.com/ROCm/mori)
 
 - Adapt functionality and optimize performance for Hygon HCU.
-- Develop and integrate operators tuned to the HCU hardware architecture and extend platform-specific functionality.
+- Adapt MORI components such as MORI-EP, MORI-CCO, MORI-CCL, MORI-IO, and MORI-UMBP for the HCU hardware architecture, integrating public operators and extending platform-specific functionality.
 
 ### Upstream and license
 
@@ -18,7 +18,7 @@ The HCU adaptation branches use fixed upstream baselines. The public `main` bran
 | Upstream project | MORI |
 | Upstream repository | [ROCm/mori](https://github.com/ROCm/mori) |
 | Upstream branch | `main` |
-| Upstream baseline commit for `main` | `61c489c1cdc220b521d95140897d1fca90e69704` |
+| Upstream baseline commit for `main` | `7725ab8061699ad428c395e8b7a73ac027470248` |
 | Upstream baseline tags for development branches | [`v0.1.0`](https://github.com/ROCm/mori/tree/v0.1.0), [`v1.2.5`](https://github.com/ROCm/mori/tree/v1.2.5) |
 | Development branch baseline commits | `mori-0.1-develop` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`mori-1.2.5-develop` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
 | License | [MIT License](LICENSE) |
@@ -51,7 +51,7 @@ Hygon's original contributions include the following.
 
 #### Planned work for MORI 1.2.5
 
-The adaptation priorities are listed below. Developers interested in contributing are welcome to claim a module and work on HCU compatibility or performance optimizations.
+The adaptation priorities are listed below. Developers interested in contributing are welcome to contribute relevant code and participate in HCU adaptation and performance optimization.
 
 - **EP v1 and EP v2** Adapt and optimize additional kernel types.
 - **MORI-CCL** Adapt collective operations for HCU and validate single-host and cross-host configurations.
@@ -103,7 +103,7 @@ MORI 1.2.5 provides CCO/LSA correctness tests.
 `mori-das` 基于 [ROCm/MORI](https://github.com/ROCm/mori) 开源项目，开展如下工作：
 
 - 面向 Hygon HCU 平台进行功能适配与性能优化。
-- 结合 HCU 平台的硬件架构特性，开发并集成针对性优化的算子，扩展平台特定功能。
+- 结合 HCU 平台的硬件架构特性，围绕 MORI-EP、MORI-CCO、MORI-CCL、MORI-IO、MORI-UMBP 等 MORI 组件开展 HCU 平台适配，开发并集成公开算子与平台特定功能。
 
 ### 上游来源与许可证
 
@@ -114,7 +114,7 @@ HCU 适配分支以固定的上游基线为依据。公开 `main` 分支使用�
 | 上游项目         | MORI                                                         |
 | 上游仓库         | [ROCm/mori](https://github.com/ROCm/mori)                    |
 | 上游分支         | `main`                                                       |
-| `main` 上游基线 Commit | `61c489c1cdc220b521d95140897d1fca90e69704`              |
+| `main` 上游基线 Commit | `7725ab8061699ad428c395e8b7a73ac027470248`              |
 | 开发分支上游基线 Tag | [`v0.1.0`](https://github.com/ROCm/mori/tree/v0.1.0)、[`v1.2.5`](https://github.com/ROCm/mori/tree/v1.2.5) |
 | 开发分支上游基线 Commit | `mori-0.1-develop` → `13ec475cf7503453bf2e236799b57e0b6c3429e8`<br>`mori-1.2.5-develop` → `41c5257d4b9f58a92a79866bb1068ee127f63bc4` |
 | 许可证           | [MIT License](LICENSE)                                       |
@@ -147,7 +147,7 @@ Hygon 原创贡献包括：
 
 #### MORI 1.2.5 后续工作
 
-后续适配计划如下。欢迎感兴趣的开发者认领对应模块，参与 HCU 适配与性能优化。
+后续适配计划如下。欢迎感兴趣的开发者贡献相关代码，参与 HCU 适配与性能优化。
 
 - **EP v1 和 EP v2** 适配和优化各类内核。
 - **MORI-CCL** 适配 HCU 集合通信算子，逐步验证单机和跨节点场景。
