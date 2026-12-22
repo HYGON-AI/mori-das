@@ -32,6 +32,7 @@ HYGON contributed the following changes to the ROCm/MORI v0.1.0 baseline:
   - src/application/topology/nic_probe.cpp
   - src/application/topology/nic_probe.hip
   - tests/cpp/application/test_nic_mapping.cpp
+  `cmake/EmbedTopologyProbe.cmake` is the hand-written MIT-licensed generator script. Its C++ output is a build artifact and must not be edited as source. `src/application/topology/detail/config_file.hpp` is hand-written MIT-licensed source. It writes a runtime topology configuration file and is not itself generated.
 - HYGON adapted MORI InterNodeV1LL for HCU ChunkedSync dispatch and combine.
   Source: https://github.com/ROCm/mori/blob/13ec475cf7503453bf2e236799b57e0b6c3429e8/src/ops/dispatch_combine/internode_v1.cpp
   The following files retain the Advanced Micro Devices, Inc. copyright and MIT license notices.
