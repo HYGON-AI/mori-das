@@ -657,7 +657,26 @@ class CMakeBuild(build_ext):
         tag from the installed torch; hand-rolling those is what we are avoiding."""
         from torch.utils.cpp_extension import BuildExtension
 
-        cmd = BuildExtension(self.distribution)
+        class DtkBuildExtension(BuildExtension):
+            def build_extensions(self):
+                # The native linker writes directly to inherited file descriptors.
+                # Filter only its output, leaving torch's compiler and argv intact.
+                spawn = self.compiler.spawn
+
+                def spawn_with_link_log(argv, **kwargs):
+                    if "-lamdhip64" not in argv or self.dry_run:
+                        return spawn(argv, **kwargs)
+                    logging.info("%s", _display_build_line(" ".join(map(str, argv))))
+                    _build_command(argv, **kwargs)
+
+                self.compiler.spawn = spawn_with_link_log
+                try:
+                    return super().build_extensions()
+                finally:
+                    self.compiler.spawn = spawn
+
+        command = DtkBuildExtension if _DTK_BUILD else BuildExtension
+        cmd = command(self.distribution)
         cmd.initialize_options()
         cmd.inplace = self.inplace
         cmd.build_lib = self.build_lib

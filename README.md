@@ -16,6 +16,8 @@
 
 ## 与上游 MORI 的关系
 
+Modified by Hygon Information Technology Co., Ltd.
+
 本分支沿用 MORI 的模块化设计和 [MIT 许可证](LICENSE)。海光的适配工作主要集中在 DTK 工具链、
 CCO 内存管理、SDMA 和 MLX5 通信路径。具体修改见 [海光贡献声明](NOTICE)。
 

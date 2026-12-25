@@ -73,6 +73,7 @@
 #include "mori/application/topology/system.hpp"
 #include "mori/application/utils/check.hpp"
 #include "mori/io/io.hpp"
+#include "mori/utils/link_label.hpp"
 #include "mori/utils/flat_yaml.hpp"
 #include "src/io/rdma/backend_impl.hpp"
 #include "src/io/rdma/fault_injector.hpp"
@@ -1124,7 +1125,7 @@ int main(int argc, char** argv) {
   setenv("MORI_IO_LOG_LEVEL", "warn", /*overwrite=*/0);
   SetLogLevel("warn");
   // Both ends are on one node; keep every transfer on RDMA, never GPU-to-GPU XGMI.
-  setenv("MORI_DISABLE_AUTO_XGMI", "1", /*overwrite=*/1);
+  setenv("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1", /*overwrite=*/1);
 
   const std::string path = CatalogPath();
   std::vector<Entry> catalog;

@@ -541,6 +541,10 @@ Args ParseArgs(int argc, char** argv) {
   Args a;
   for (int i = 1; i < argc; ++i) {
     std::string k = argv[i];
+#if !MORI_USE_DTK
+    if (k == "--hsl-single-process") k = "--xgmi-single-process";
+    if (k == "--hsl-multiprocess") k = "--xgmi-multiprocess";
+#endif
     // Checked rather than argv[++i] directly: a value-taking flag in last
     // position would otherwise construct a std::string from argv[argc], which
     // is null.
@@ -568,9 +572,9 @@ Args ParseArgs(int argc, char** argv) {
       a.num_initiator_dev = std::stoi(next());
     else if (k == "--num-target-dev")
       a.num_target_dev = std::stoi(next());
-    else if (k == "--xgmi-single-process" || k == "--hsl-single-process")
+    else if (k == "--" MORI_LINK_KEY "-single-process")
       a.xgmi_single_process = true;
-    else if (k == "--xgmi-multiprocess" || k == "--hsl-multiprocess")
+    else if (k == "--" MORI_LINK_KEY "-multiprocess")
       a.xgmi_multiprocess = true;
     else if (k == "--op" || k == "--op-type")
       a.op = next();
@@ -653,8 +657,11 @@ void ValidateArgs(Args& a) {
   if (a.rank != 0 && a.rank != 1) {
     throw std::invalid_argument("--rank must be 0 (initiator) or 1 (target)");
   }
+#if !MORI_USE_DTK
   if (a.backend == "hsl") a.backend = "xgmi";
-  if (a.backend != "rdma" && a.backend != "xgmi" && a.backend != "fabric" && a.backend != "ofi") {
+#endif
+  if (a.backend != "rdma" && a.backend != MORI_LINK_KEY && a.backend != "fabric" &&
+      a.backend != "ofi") {
     throw std::invalid_argument("--backend must be rdma, " MORI_LINK_KEY ", fabric or ofi (got " +
                                 a.backend + ")");
   }
@@ -694,7 +701,7 @@ void ValidateArgs(Args& a) {
     throw std::invalid_argument("--" MORI_LINK_KEY "-single-process and --" MORI_LINK_KEY
                                 "-multiprocess are exclusive");
   }
-  if (a.xgmi_single_process && a.backend != "xgmi") {
+  if (a.xgmi_single_process && a.backend != MORI_LINK_KEY) {
     throw std::invalid_argument("--" MORI_LINK_KEY
                                 "-single-process requires --backend " MORI_LINK_KEY);
   }
@@ -769,8 +776,8 @@ size_t PlanBufferBytes(const Args& a, const std::vector<std::pair<size_t, int>>&
 // FABRIC over UALink between hosts in one vPOD, so both take stream/event depth
 // rather than QPs and chunking. The RDMA-only flags are simply unused there.
 void CreateBackendFor(IOEngine& engine, const Args& a) {
-  if (a.backend == "xgmi" || a.backend == "fabric" || a.backend == "ofi") {
-    if (a.backend == "xgmi") {
+  if (a.backend == MORI_LINK_KEY || a.backend == "fabric" || a.backend == "ofi") {
+    if (a.backend == MORI_LINK_KEY) {
       XgmiBackendConfig xgmiCfg{};
       xgmiCfg.numStreams = a.num_streams;
       xgmiCfg.numEvents = a.num_events;

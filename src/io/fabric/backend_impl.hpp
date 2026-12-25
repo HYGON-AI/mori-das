@@ -35,7 +35,7 @@
 #include "mori/io/common.hpp"
 #include "mori/io/engine.hpp"
 #include "src/io/fabric/vpod_topology.hpp"
-#include "src/io/xgmi/hip_resource_pool.hpp"
+#include "src/io/hsl/hip_resource_pool.hpp"
 
 namespace mori {
 namespace io {

@@ -19,7 +19,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-#include "src/io/xgmi/backend_impl.hpp"
+#include "src/io/hsl/backend_impl.hpp"
 
 #include <errno.h>
 #include <limits.h>
@@ -48,8 +48,7 @@ namespace {
 
 int getScatterGatherKernelThreshold() {
   static const int threshold = []() {
-    const char* env = mori::LinkEnv("MORI_IO_" MORI_LINK_NAME "_SCATTER_GATHER_THRESHOLD",
-                                    "MORI_IO_XGMI_SCATTER_GATHER_THRESHOLD");
+    const char* env = std::getenv("MORI_IO_" MORI_LINK_NAME "_SCATTER_GATHER_THRESHOLD");
     if (env != nullptr && env[0] != '\0') {
       errno = 0;
       char* end = nullptr;

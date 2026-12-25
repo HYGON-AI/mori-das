@@ -1300,7 +1300,7 @@ void CaseRdmaManagerThrowsWhenNoActiveDevices() {
 
 void CaseCreateBackendRdmaThrowsByDefaultWhenNoRdmaDevice() {
   ScopedEnvVar noRdma("MORI_RDMA_DEVICES", kNoRdmaDeviceFilter);
-  ScopedEnvVar gate("MORI_DISABLE_AUTO_XGMI", "1");
+  ScopedEnvVar gate("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1");
 
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
@@ -1328,7 +1328,7 @@ void CaseCreateBackendRdmaFallsBackToXgmiWhenOptedIn() {
   if (GetGpuCount() < 1) throw TestSkip("requires at least one GPU");
 
   ScopedEnvVar noRdma("MORI_RDMA_DEVICES", kNoRdmaDeviceFilter);
-  ScopedEnvVar gate("MORI_DISABLE_AUTO_XGMI", "0");
+  ScopedEnvVar gate("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "0");
 
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
@@ -1357,7 +1357,7 @@ void CaseCreateBackendRdmaThrowsWhenOptedInButNoXgmi() {
   }
 
   ScopedEnvVar noRdma("MORI_RDMA_DEVICES", kNoRdmaDeviceFilter);
-  ScopedEnvVar gate("MORI_DISABLE_AUTO_XGMI", "0");
+  ScopedEnvVar gate("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "0");
 
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
@@ -1384,7 +1384,7 @@ void CaseExplicitXgmiThenRdmaWithoutOptInStillThrows() {
   if (GetGpuCount() < 1) throw TestSkip("requires at least one GPU");
 
   ScopedEnvVar noRdma("MORI_RDMA_DEVICES", kNoRdmaDeviceFilter);
-  ScopedEnvVar gate("MORI_DISABLE_AUTO_XGMI", "1");
+  ScopedEnvVar gate("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1");
 
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
@@ -1413,7 +1413,7 @@ void CaseExplicitXgmiThenRdmaWithOptInRefreshesPort() {
   if (GetGpuCount() < 1) throw TestSkip("requires at least one GPU");
 
   ScopedEnvVar noRdma("MORI_RDMA_DEVICES", kNoRdmaDeviceFilter);
-  ScopedEnvVar gate("MORI_DISABLE_AUTO_XGMI", "0");
+  ScopedEnvVar gate("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "0");
 
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
@@ -1439,7 +1439,7 @@ void CaseRdmaBackendRefusesSentinelPortConfig() {
     throw TestSkip("requires at least one active RDMA device");
   }
 
-  ScopedEnvVar gate("MORI_DISABLE_AUTO_XGMI", "1");
+  ScopedEnvVar gate("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1");
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
   cfg.port = internal::kXgmiOnlyFallbackPlaceholderPort;
@@ -1464,7 +1464,7 @@ void CaseSelectBackendReturnsNullForCrossNodeUnderXgmiOnly() {
   if (GetGpuCount() < 1) throw TestSkip("requires at least one GPU");
 
   ScopedEnvVar noRdma("MORI_RDMA_DEVICES", kNoRdmaDeviceFilter);
-  ScopedEnvVar gate("MORI_DISABLE_AUTO_XGMI", "0");
+  ScopedEnvVar gate("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "0");
 
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
@@ -1512,7 +1512,7 @@ void CaseRdmaBackendCanHandleRejectsSentinelPortRemote() {
     throw TestSkip("requires at least one active RDMA device");
   }
 
-  ScopedEnvVar gate("MORI_DISABLE_AUTO_XGMI", "1");
+  ScopedEnvVar gate("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1");
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
   cfg.port = 0;
@@ -1562,7 +1562,7 @@ void CaseRdmaBackendCanHandleRejectsSentinelPortRemote() {
 void CaseRdmaTransferBasic() {
   if (GetGpuCount() < 1) throw TestSkip("requires at least one GPU");
 
-  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_XGMI", "1");
+  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1");
   ConnectedEnginePair pair = CreateConnectedRdmaPair("rdma_basic", true);
   auto src = RegisterGpuMemory(pair.initiator.get(), 1024 * 1024, 0);
   auto dst = RegisterGpuMemory(pair.target.get(), 1024 * 1024, 0);
@@ -1657,7 +1657,7 @@ void CaseRdmaDmabufInteriorRangeTransfer() {
   // pointed the MR at the allocation base instead of base+offset. Transfers then
   // hit LOC_PROT or silently landed at the wrong address.
   ScopedEnvVar enableDmabuf("MORI_ENABLE_DMABUF_REG", "1");
-  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_XGMI", "1");
+  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1");
 
   ConnectedEnginePair pair = CreateConnectedRdmaPair("rdma_dmabuf_interior", true);
 
@@ -1720,7 +1720,7 @@ void CaseRdmaDmabufVmmInteriorRangeTransfer() {
   // sits inside the second allocation of the reservation, so its dma-buf offset
   // must be relative to that allocation, not to the reservation base.
   ScopedEnvVar enableDmabuf("MORI_ENABLE_DMABUF_REG", "1");
-  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_XGMI", "1");
+  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1");
 
   ConnectedEnginePair pair = CreateConnectedRdmaPair("rdma_dmabuf_vmm_interior", true);
 
@@ -1733,7 +1733,7 @@ void CaseRdmaDmabufVmmInteriorRangeTransfer() {
 void CaseRdmaNotificationDisabledBehavior() {
   if (GetGpuCount() < 1) throw TestSkip("requires at least one GPU");
 
-  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_XGMI", "1");
+  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1");
   ConnectedEnginePair pair = CreateConnectedRdmaPair("rdma_no_notif", false);
   auto src = RegisterGpuMemory(pair.initiator.get(), 64 * 1024, 0);
   auto dst = RegisterGpuMemory(pair.target.get(), 64 * 1024, 0);
@@ -1758,7 +1758,7 @@ void CaseRdmaNotificationDisabledBehavior() {
 void CaseRdmaNotificationEnvOverrideDisables() {
   if (GetGpuCount() < 1) throw TestSkip("requires at least one GPU");
 
-  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_XGMI", "1");
+  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1");
   ScopedEnvVar forceDisableNotif("MORI_IO_ENABLE_NOTIFICATION", "0");
   ConnectedEnginePair pair = CreateConnectedRdmaPair("rdma_env_no_notif", true);
   auto src = RegisterGpuMemory(pair.initiator.get(), 64 * 1024, 0);
@@ -1784,7 +1784,7 @@ void CaseRdmaNotificationEnvOverrideDisables() {
 void CaseRdmaNotificationInvalidEnvKeepsConfig() {
   if (GetGpuCount() < 1) throw TestSkip("requires at least one GPU");
 
-  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_XGMI", "1");
+  ScopedEnvVar disableAutoXgmi("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "1");
   ScopedEnvVar invalidNotif("MORI_IO_ENABLE_NOTIFICATION", "invalid");
   ConnectedEnginePair pair = CreateConnectedRdmaPair("rdma_invalid_env_notif", true);
   auto src = RegisterGpuMemory(pair.initiator.get(), 64 * 1024, 0);
@@ -1810,7 +1810,7 @@ void CaseRdmaNotificationInvalidEnvKeepsConfig() {
               std::to_string(inbound.CodeUint32()) + ", msg='" + inbound.Message() + "'");
 }
 
-// Mirror of the NormalizeBusId logic in src/io/xgmi/backend_impl.cpp for testing.
+// Mirror of the NormalizeBusId logic in src/io/hsl/backend_impl.cpp for testing.
 std::string TestNormalizeBusId(const std::string& busId) {
   std::string result = busId;
   for (auto& c : result) {

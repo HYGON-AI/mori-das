@@ -40,6 +40,7 @@ import os
 import torch
 from contextlib import contextmanager
 
+from tests.python.link_env import DISABLE_AUTO_LINK
 from mori.io import (
     IOEngineConfig,
     BackendType,
@@ -70,7 +71,7 @@ def create_connected_engine_pair(
         post_batch_size=post_batch_size,
         num_worker_threads=num_worker_threads,
     )
-    with temporary_env("MORI_DISABLE_AUTO_XGMI", "1"):
+    with temporary_env(DISABLE_AUTO_LINK, "1"):
         initiator.create_backend(BackendType.RDMA, be_cfg)
         target.create_backend(BackendType.RDMA, be_cfg)
 
