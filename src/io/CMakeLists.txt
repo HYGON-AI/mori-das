@@ -8,8 +8,8 @@ set(MORI_IO_SOURCES
     rdma/common.cpp
     rdma/ledger.cpp
     sim/backend_impl.cpp
-    xgmi/backend_impl.cpp
-    xgmi/hip_resource_pool.cpp
+    hsl/backend_impl.cpp
+    hsl/hip_resource_pool.cpp
     fabric/backend_impl.cpp
     fabric/torch_allocator.cpp)
 

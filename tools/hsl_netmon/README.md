@@ -1,30 +1,33 @@
-# xgmi-netmon
+# hsl-netmon
 
-Per-link XGMI bandwidth of AMD Instinct GPUs (MI355X) at 2 ms resolution: recorded locally, shown
+Per-link HSL bandwidth of AMD Instinct GPUs (MI355X) at 2 ms resolution: recorded locally, shown
 in Grafana live or after import. Same approach as ainic-netmon (`tools/netmon`, PR #1000) for the
 NICs. A standalone C++17 tool: libc only, no root, no dependency on the rest of mori or ROCm.
 
 | Path | What |
 |---|---|
-| `src/` | the `xgmi-netmon` binary: `list`, `record`, `import` |
+| `src/` | the `hsl-netmon` binary: `list`, `record`, `import` |
 | `tests/` | unit tests (no GPU needed), `gpu_metrics` captures from MI355X |
 | `peer_copy_traffic.py` | torch peer copies with known byte counts, to check the numbers |
-| `../../examples/monitoring/netmon/` | the VictoriaMetrics + Grafana stack shared with ainic-netmon; `grafana/dashboards/xgmi.json` is this tool's dashboard (data source `netmon-vm`) |
+| `../../examples/monitoring/netmon/` | the VictoriaMetrics + Grafana stack shared with ainic-netmon; `grafana/dashboards/hsl.json` is this tool's dashboard (data source `netmon-vm`) |
 
 ## Build
 
+The standalone build uses `HSL_NETMON_BUILD_TESTS`, `HSL_NETMON_WERROR` and
+`HSL_NETMON_TSAN`. The wheel and top-level CMake build use `BUILD_HSL_NETMON`.
+
 ```
-cmake -S tools/xgmi_netmon -B build-xgmi -DCMAKE_BUILD_TYPE=Release
-cmake --build build-xgmi -j
-ctest --test-dir build-xgmi          # -DXGMI_NETMON_TSAN=ON for a ThreadSanitizer build
+cmake -S tools/hsl_netmon -B build-hsl -DCMAKE_BUILD_TYPE=Release
+cmake --build build-hsl -j
+ctest --test-dir build-hsl          # -DHSL_NETMON_TSAN=ON for a ThreadSanitizer build
 ```
 
-`build-xgmi/xgmi-netmon` links libstdc++ statically, so it can be copied to other hosts.
+`build-hsl/hsl-netmon` links libstdc++ statically, so it can be copied to other hosts.
 
 Like `ainic-netmon`, it ships in the mori wheel: the top-level CMake builds it
-(`BUILD_XGMI_NETMON=ON`, the default; `BUILD_XGMI_NETMON=OFF` leaves it out), and the wheel has
-the binary as `mori/bin/xgmi-netmon` with two entry points, `xgmi-netmon ...` and
-`mori xgmi-netmon ...` (`mori xgmi-netmon --path` prints the binary's location). Both run the
+(`BUILD_HSL_NETMON=ON`, the default; `BUILD_HSL_NETMON=OFF` leaves it out), and the wheel has
+the binary as `mori/bin/hsl-netmon` with two entry points, `hsl-netmon ...` and
+`mori hsl-netmon ...` (`mori hsl-netmon --path` prints the binary's location). Both run the
 binary built from this directory, so everything below applies to either. The unit tests run in CI
 with those of `ainic-netmon` (`.github/workflows/netmon.yml`).
 
@@ -32,10 +35,10 @@ with those of `ainic-netmon` (`.github/workflows/netmon.yml`).
 
 ```
 examples/monitoring/netmon/up.sh /tmp/netmon-data    # shared stack, :8428 + :3000; local disk, not NFS
-xgmi-netmon list                                     # GPUs, XGMI port -> peer GPU, link max
-xgmi-netmon record -o /shared/exp42/{host} -d 60s    # record only
-xgmi-netmon record -o /shared/exp42/{host} --push http://127.0.0.1:8428   # and show live
-xgmi-netmon import /shared/exp42/nodeA /shared/exp42/nodeB [--replace]
+hsl-netmon list                                     # GPUs, HSL port -> peer GPU, link max
+hsl-netmon record -o /shared/exp42/{host} -d 60s    # record only
+hsl-netmon record -o /shared/exp42/{host} --push http://127.0.0.1:8428   # and show live
+hsl-netmon import /shared/exp42/nodeA /shared/exp42/nodeB [--replace]
 examples/monitoring/netmon/down.sh                         # keeps the data directory
 ```
 
@@ -43,18 +46,18 @@ examples/monitoring/netmon/down.sh                         # keeps the data dire
 - `{host}` expands to the host id (the full hostname, or `--host-id`). The
   experiment defaults to the name of the parent directory (`exp42`); `--experiment` sets it.
   The output directory may hold the files of other tools (ainic-netmon writes `nic_*`), so both
-  tools can record into `-o exp42/{host}`. It must not have `xgmi_*` files: a recording is never
+  tools can record into `-o exp42/{host}`. It must not have `hsl_*` files: a recording is never
   overwritten.
 - `--push` refuses to start if VictoriaMetrics is unreachable or already has data for this
   experiment and host. While recording, a slow or failed push only drops points (counted in
-  `xgmi_meta.json`); the recording is never affected. A push gives up after 2 s without progress or
+  `hsl_meta.json`); the recording is never affected. A push gives up after 2 s without progress or
   3 s in total. A request that gave up may have been written in part, so it is never resent:
   re-import the recording with `--replace` for complete data.
 - The live push sends about 2 MB/s for 8 GPUs (17 bytes per point). Run VictoriaMetrics on the
   same host or network; a push over a slow link (e.g. an ssh tunnel between sites) falls behind
   and drops points. `record` + `import` works over any link.
 - `import` writes the same points as the live push (same code; checked point by point). It
-  refuses an experiment and host that already have data; `--replace` deletes their `xgmi_*`
+  refuses an experiment and host that already have data; `--replace` deletes their `hsl_*`
   series first. Imported data becomes visible in VictoriaMetrics after up to ~10 s.
 - View: `ssh -L 3000:127.0.0.1:3000 <grafana host>`, open `http://localhost:3000`, pick
   experiment, host and the time range.
@@ -62,10 +65,10 @@ examples/monitoring/netmon/down.sh                         # keeps the data dire
 ## Output
 
 ```
-DIR/xgmi.lock         created exclusively: pid, host, start time
-DIR/xgmi_meta.json    status (running | complete | failed), host, experiment, GPUs and peers,
+DIR/hsl.lock         created exclusively: pid, host, start time
+DIR/hsl_meta.json    status (running | complete | failed), host, experiment, GPUs and peers,
                       per-GPU statistics, push statistics, CPU time
-DIR/xgmi_gpu<N>.bin   512-byte header (magic XGMINM01, GPU, peers, link max, host, experiment),
+DIR/hsl_gpu<N>.bin   512-byte header (magic XGMINM01, GPU, peers, link max, host, experiment),
                       then records of 22 little-endian u64 (format 2):
                       t0_mono_ns, t1_mono_ns, real_ns, real_err_ns, firmware_timestamp (10 ns),
                       xgmi_read_data_acc[8], xgmi_write_data_acc[8] (KB), pcie_bandwidth_inst
@@ -108,17 +111,17 @@ with a partial record; `import` drops it. A recorder that died leaves `status: r
   the peers' `xgmi_write` sent to the GPU.
 - Payload = sent / 1.134 holds only for one-way traffic (1.118 on Crusoe v3-088, a VM with a
   newer driver). One copy ran at 61 GB/s payload; the link max is 72 GB/s per direction.
-- Series: `xgmi_bytes`, `xgmi_rate_bytes_per_second` (labels experiment, host, gpu, peer,
-  dir = wr | rd) and `xgmi_interval_seconds` (per GPU, with the labels `links` and
+- Series: `hsl_bytes`, `hsl_rate_bytes_per_second` (labels experiment, host, gpu, peer,
+  dir = wr | rd) and `hsl_interval_seconds` (per GPU, with the labels `links` and
   `link_max_bytes_per_second`: the link capacity from `gpu_metrics`, for the dashboard's reference
-  lines) and `xgmi_pcie_inst` (per GPU: the raw `pcie_bandwidth_inst` at the end of each interval).
+  lines) and `hsl_pcie_inst` (per GPU: the raw `pcie_bandwidth_inst` at the end of each interval).
   Point time = wall clock of the read that first saw the snapshot. Both the push and `import` write VictoriaMetrics' `/api/v1/import`
   format, one JSON line per series (as ainic-netmon), so labels are sent once per request.
 
 ## Dashboard
 
-Open it in Grafana through Dashboards, folder `netmon`, `xgmi-netmon` (the home page of the shared
-stack is the NIC overview, which does not link to it). `xgmi.json` is written by hand, not
+Open it in Grafana through Dashboards, folder `netmon`, `hsl-netmon` (the home page of the shared
+stack is the NIC overview, which does not link to it). `hsl.json` is written by hand, not
 generated: edit the JSON itself.
 
 Pick experiment, host, GPU and two variables:
@@ -130,7 +133,7 @@ Pick experiment, host, GPU and two variables:
 
 Top to bottom:
 
-![Tiles, GPU overview table, sent matrix and the bars of sent and received per GPU](../../examples/monitoring/netmon/images/xgmi_summary.png)
+![Tiles, GPU overview table, sent matrix and the bars of sent and received per GPU](../../examples/monitoring/netmon/images/hsl_summary.png)
 
 - Tiles: Total Sent, Total Util (share of the capacity), Busiest Sent and Busiest Received (the GPU
   with the highest average sent / received bandwidth in the window; received = what the peers sent
@@ -150,11 +153,11 @@ Top to bottom:
   takes the rest). Bar colours as
   in rdmatop: under 5 % grey, 5-40 % dim green, 40-70 % green, 70-85 % yellow, from 85 % red.
 - Sent matrix: row GPU -> column GPU, coloured in the same five steps as the util bars, as shares
-  of one link's 72 GB/s (xgmi link width 16 x speed 36 Gbps, from `gpu_metrics`): under 5 % grey, up to
+  of one link's 72 GB/s (hsl link width 16 x speed 36 Gbps, from `gpu_metrics`): under 5 % grey, up to
   40 % dim green, 70 % green, 85 % yellow, above that red.
 - Sent and received per GPU as bars (average GB/s).
 
-![Sent GPU to GPU over time, sent per GPU, and the row of GPU 0 with its links](../../examples/monitoring/netmon/images/xgmi_links.png)
+![Sent GPU to GPU over time, sent per GPU, and the row of GPU 0 with its links](../../examples/monitoring/netmon/images/hsl_links.png)
 
 - Sent GPU -> GPU over time, and sent per GPU.
 - One row per GPU: the sent bandwidth to each peer over time with the 2 ms peak (red dashed), and
@@ -194,5 +197,5 @@ start).
   shows about 7 MB/s. Recordings made before this field was added show N/A.
 - The stack (`examples/monitoring/netmon`, from the ainic-netmon change) uses `docker run`, listens
   on 127.0.0.1 only, and Grafana allows anonymous admin: do not expose it. `up.sh` copies the
-  Grafana files into the data directory, so copy `xgmi.json` there again after editing it.
+  Grafana files into the data directory, so copy `hsl.json` there again after editing it.
 - `import` also reads `gpu<N>.bin`, the file name of the first version.

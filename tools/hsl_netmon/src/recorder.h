@@ -19,36 +19,32 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-// GPU discovery: cards with XGMI under /sys/class/drm, their gpu_metrics layout and peers.
+// `hsl-netmon record`: one sampler thread per GPU, a writer thread, an optional push thread.
+//
+// Sampler: wakes on the wall-clock grid (multiples of the period in CLOCK_REALTIME, like
+// ainic-netmon) with clock_nanosleep(TIMER_ABSTIME), preads gpu_metrics and, when
+// firmware_timestamp changed, offers the record to the writer ring and the push ring. It never
+// blocks and never allocates: a full ring drops the record and counts it.
+// Writer: drains the rings into DIR/hsl_gpu<N>.bin every 100 ms.
+// Push: every 1 s turns new records into interval points (rates.h) and POSTs them; a failed POST
+// drops its points (counted) and is never resent.
 #pragma once
 
+#include <cstdint>
 #include <string>
-#include <vector>
-
-#include "gpu_metrics.h"
 
 namespace xgmi {
 
-struct Gpu {
-  int idx = 0;               // position in card order (card0, card8, ... -> 0, 1, ...)
-  std::string card;          // "card8"
-  std::string pci;           // "0000:15:00.0"
-  std::string metrics_path;  // .../device/gpu_metrics
-  Layout layout;
-  double link_max = 0;    // bytes/s per direction
-  bool has_pcie = false;  // gpu_metrics has pcie_bandwidth_inst
-  int peer[kNumLinks];    // XGMI port -> peer GPU idx, -1 if the port is not connected
+struct RecordOptions {
+  std::string out;        // may contain {host}
+  double duration_s = 0;  // 0: until SIGINT / SIGTERM
+  uint64_t period_ns = 2000000;
+  std::string push_url;    // empty: no live push
+  std::string experiment;  // empty: name of the output's parent directory
+  std::string host_id;     // empty: the hostname
+  std::string drm_root = "/sys/class/drm";
 };
 
-struct PortLine {
-  int src_node, src_port, dst_node;
-};
-
-// Parses xgmi_port_num lines like "01:05 ->  02:05". Returns false on a malformed line.
-bool ParsePortNum(const std::string& text, std::vector<PortLine>* out, std::string* err);
-
-// Lists GPUs below `drm_root` (normally /sys/class/drm). Returns false and sets *err on failure;
-// an empty list with true means no GPU has XGMI.
-bool Discover(const std::string& drm_root, std::vector<Gpu>* gpus, std::string* err);
+int RunRecord(const RecordOptions& opt);
 
 }  // namespace xgmi

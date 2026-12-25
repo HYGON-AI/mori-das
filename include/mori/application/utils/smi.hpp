@@ -19,26 +19,39 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-// `xgmi-netmon import`: writes recordings into VictoriaMetrics with the same rules as the live
-// push.
-//
-// An experiment's host is imported as a whole. If VictoriaMetrics already has xgmi series for an
-// experiment and host (e.g. from the live push), the import is refused unless --replace is given;
-// --replace deletes only the xgmi_* series of that experiment and host first.
 #pragma once
 
-#include <string>
-#include <vector>
+#include "mori/build_config.hpp"
 
-namespace xgmi {
+// ROCm version detection: TheRock#6852 removed rocm_smi_lib from ROCm 10.1+.
+// Use amd_smi API on 10.1+, fall back to rocm_smi on 10.0 and earlier.
+#if __has_include(<rocm-core/rocm_version.h>)
+#include <rocm-core/rocm_version.h>
+#elif __has_include(<rocm_version.h>)
+#include <rocm_version.h>
+#endif
 
-struct ImportOptions {
-  std::vector<std::string> dirs;
-  std::string url = "http://127.0.0.1:8428";
-  std::string experiment;  // empty: the one stored in the recordings
-  bool replace = false;
-};
+#if defined(ROCM_VERSION_MAJOR) && \
+    ((ROCM_VERSION_MAJOR > 10) || (ROCM_VERSION_MAJOR == 10 && ROCM_VERSION_MINOR >= 1))
+#define MORI_SMI_DEFAULT 1
+#else
+#define MORI_SMI_DEFAULT 0
+#endif
 
-int RunImport(const ImportOptions& opt);
+#if MORI_USE_DTK
+#ifndef MORI_USE_HCUSMI
+#define MORI_USE_HCUSMI MORI_SMI_DEFAULT
+#endif
+#define MORI_USE_MODERN_SMI MORI_USE_HCUSMI
+#else
+#ifndef MORI_USE_AMDSMI
+#define MORI_USE_AMDSMI MORI_SMI_DEFAULT
+#endif
+#define MORI_USE_MODERN_SMI MORI_USE_AMDSMI
+#endif
 
-}  // namespace xgmi
+#if MORI_USE_MODERN_SMI
+#include "amd_smi/amdsmi.h"
+#else
+#include "rocm_smi/rocm_smi.h"
+#endif

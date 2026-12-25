@@ -30,11 +30,11 @@
 //
 // Series, labels experiment, host, gpu, and peer, dir per link (dir = wr: sent by this GPU on the
 // link, rd: received):
-//   xgmi_bytes, xgmi_rate_bytes_per_second  per link and direction
-//   xgmi_pcie_inst                          per GPU, if gpu_metrics has it: raw pcie_bandwidth_inst
+//   hsl_bytes, hsl_rate_bytes_per_second  per link and direction
+//   hsl_pcie_inst                          per GPU, if gpu_metrics has it: raw pcie_bandwidth_inst
 //   at the
 //                                           end of each interval (PCIe traffic of both directions)
-//   xgmi_interval_seconds                   per GPU; extra labels links (connected links) and
+//   hsl_interval_seconds                   per GPU; extra labels links (connected links) and
 //                                           link_max_bytes_per_second (one link, one direction)
 // Output is VictoriaMetrics' /api/v1/import format, one JSON line per series (as ainic-netmon):
 //   {"metric":{"__name__":...,labels},"values":[...],"timestamps":[...]}

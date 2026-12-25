@@ -19,7 +19,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-// xgmi-netmon: per-link XGMI bandwidth of AMD Instinct GPUs at 2 ms resolution.
+// hsl-netmon: per-link HSL bandwidth of AMD Instinct GPUs at 2 ms resolution.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
 
   if (cmd == "list") return List();
   if (cmd == "version" || cmd == "--version") {
-    std::printf(LINK_RECORDER " %s\n", XGMI_NETMON_VERSION);
+    std::printf(LINK_RECORDER " %s\n", HSL_NETMON_VERSION);
     return 0;
   }
   if (cmd == "-h" || cmd == "--help" || cmd == "help") {

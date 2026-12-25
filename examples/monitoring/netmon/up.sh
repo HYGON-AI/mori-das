@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start VictoriaMetrics + Grafana for ainic-netmon and xgmi-netmon (one stack for both tools).
+# Start VictoriaMetrics + Grafana for ainic-netmon and hsl-netmon (one stack for both tools).
 #
 #   ./up.sh [DATA_DIR]          default DATA_DIR: ./data (local disk: VictoriaMetrics on NFS
 #                               is not supported)

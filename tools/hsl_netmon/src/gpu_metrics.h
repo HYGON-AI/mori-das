@@ -19,7 +19,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-// Parsing of /sys/class/drm/cardN/device/gpu_metrics: the XGMI counters and the PMFW timestamp.
+// Parsing of /sys/class/drm/cardN/device/gpu_metrics: the HSL counters and the PMFW timestamp.
 //
 // v1.8 (amdgpu 6.16.6): fixed struct gpu_metrics_v1_8.
 // v1.9 (amdgpu 6.16.13): header, int attr_count, then packed [u64 encoding, values] per field,
@@ -34,7 +34,7 @@ namespace xgmi {
 
 constexpr int kNumLinks = 8;
 
-// Byte offsets of the fields xgmi-netmon uses.
+// Byte offsets of the fields hsl-netmon uses.
 struct Layout {
   size_t rd = 0;     // xgmi_read_data_acc[8], u64, KB
   size_t wr = 0;     // xgmi_write_data_acc[8], u64, KB

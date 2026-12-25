@@ -19,7 +19,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-#include "src/io/xgmi/hip_resource_pool.hpp"
+#include "src/io/hsl/hip_resource_pool.hpp"
 
 #include "mori/io/logging.hpp"
 

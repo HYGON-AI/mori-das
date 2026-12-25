@@ -55,7 +55,7 @@ class ExportHook {
   virtual void Offer(const Batch& b) = 0;
 };
 
-// The files of a recording all start with nic_, so other tools (xgmi-netmon: xgmi_*) can record
+// The files of a recording all start with nic_, so other tools (hsl-netmon: hsl_*) can record
 // into the same directory: nic.lock, nic_meta.json, nic_<netdev>.<rdma|ipc|ethtool>.bin.
 constexpr const char* kLockFile = "nic.lock";
 constexpr const char* kMetaFile = "nic_meta.json";

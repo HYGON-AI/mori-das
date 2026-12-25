@@ -19,6 +19,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+from tests.python.link_env import LINK_NAME
 from tests.python.utils import TorchDistContext
 import torch
 import torch.distributed as dist
@@ -93,15 +94,14 @@ def hip_read(ptr: int, nbytes: int, device: int) -> bytes:
     return bytes(buf)
 
 
-_sdk = os.environ.get("ROCM_PATH") or os.environ.get("HIP_PATH") or "/opt/dtk"
-_LINK = "hsl" if os.path.isfile(os.path.join(_sdk, ".dtk_version")) else "xgmi"
+_LINK = LINK_NAME.lower()
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Benchmark MORI-IO")
     parser.add_argument(
         "--backend",
-        type=lambda value: _LINK if value in ("hsl", "xgmi") else value,
+        type=lambda value: _LINK if value == "hsl" else value,
         choices=["rdma", _LINK, "fabric"],
         default="rdma",
         help=f"Backend type: 'rdma' for cross-node RDMA, '{_LINK}' for intra-node GPU-to-GPU, "
@@ -323,18 +323,14 @@ def parse_args():
         help="Log level options: 'trace', 'debug', 'info', 'warning', 'error', 'critical'",
     )
 
-    # Keep the alternate spelling out of the platform-specific help.
-    alias = "xgmi" if _LINK == "hsl" else "hsl"
-    parser.add_argument(
-        f"--{alias}-multiprocess",
-        dest="xgmi_multiprocess",
-        action="store_true",
-        help=argparse.SUPPRESS,
-    )
-    args = parser.parse_args()
-    if args.backend == "hsl":
-        args.backend = "xgmi"
-    return args
+    if _LINK == "xgmi":
+        parser.add_argument(
+            "--hsl-multiprocess",
+            dest="xgmi_multiprocess",
+            action="store_true",
+            help=argparse.SUPPRESS,
+        )
+    return parser.parse_args()
 
 
 class EngineRole(Enum):
@@ -435,7 +431,7 @@ class MoriIoBenchmark:
                     f"start-buffer-size ({self.sweep_start_size}) should not exceed max-buffer-size ({self.sweep_max_size})"
                 )
 
-        if self.backend_type == "xgmi":
+        if self.backend_type == _LINK:
             self._setup_xgmi()
         elif self.backend_type == "fabric":
             self._setup_fabric()
@@ -556,10 +552,10 @@ class MoriIoBenchmark:
 
     def print_config(self):
         print("MORI-IO Benchmark Configurations:")
-        print(f"  backend: {(_LINK if self.backend_type == 'xgmi' else self.backend_type).upper()}")
+        print(f"  backend: {self.backend_type.upper()}")
         print(f"  op_type: {self.op_type}")
 
-        if self.backend_type == "xgmi":
+        if self.backend_type == _LINK:
             print(f"  {_LINK}_multiprocess: {self.xgmi_multiprocess}")
             print(f"  src_gpu: {self.src_gpu}")
             print(f"  dst_gpu: {self.dst_gpu}")
@@ -646,7 +642,7 @@ class MoriIoBenchmark:
         return bytes(t.tolist())
 
     def validate(self):
-        if self.backend_type == "xgmi":
+        if self.backend_type == _LINK:
             self._validate_xgmi()
         elif self.backend_type == "fabric":
             self._validate_fabric()
@@ -792,7 +788,7 @@ class MoriIoBenchmark:
             assert torch.equal(src_cpu, dst_cpu), "Validation failed: data mismatch"
 
     def initialize(self):
-        if self.backend_type == "xgmi":
+        if self.backend_type == _LINK:
             self._initialize_xgmi()
         elif self.backend_type == "fabric":
             self._initialize_fabric()
@@ -957,7 +953,7 @@ class MoriIoBenchmark:
         assert buffer_size <= self.buffer_size
         if (
             self.backend_type in ("rdma", "fabric")
-            or (self.backend_type == "xgmi" and self.xgmi_multiprocess)
+            or (self.backend_type == _LINK and self.xgmi_multiprocess)
         ) and self.role is EngineRole.TARGET:
             return 0
 
@@ -1014,7 +1010,7 @@ class MoriIoBenchmark:
         assert buffer_size <= self.buffer_size
         if (
             self.backend_type in ("rdma", "fabric")
-            or (self.backend_type == "xgmi" and self.xgmi_multiprocess)
+            or (self.backend_type == _LINK and self.xgmi_multiprocess)
         ) and self.role is EngineRole.TARGET:
             return 0
 
@@ -1077,7 +1073,7 @@ class MoriIoBenchmark:
 
         if self.role is EngineRole.TARGET and (
             self.backend_type in ("rdma", "fabric")
-            or (self.backend_type == "xgmi" and self.xgmi_multiprocess)
+            or (self.backend_type == _LINK and self.xgmi_multiprocess)
         ):
             return 0, 0, 0, 0, 0
 
@@ -1092,7 +1088,7 @@ class MoriIoBenchmark:
         return total_mem_mb, avg_duration_us, min_duration_us, avg_bw, max_bw
 
     def _get_table_title(self):
-        if self.backend_type == "xgmi":
+        if self.backend_type == _LINK:
             if self.xgmi_multiprocess:
                 return f"{_LINK.upper()} Multiprocess Benchmark: Rank {self.role_rank} ({self.role.name})"
             else:
@@ -1188,7 +1184,7 @@ class MoriIoBenchmark:
             max_size = self.sweep_max_size
             while cur_size <= max_size:
                 if self.backend_type in ("rdma", "fabric") or (
-                    self.backend_type == "xgmi" and self.xgmi_multiprocess
+                    self.backend_type == _LINK and self.xgmi_multiprocess
                 ):
                     dist.barrier()
                 total_mem_mb, avg_duration, min_duration, avg_bw, max_bw = (
@@ -1214,7 +1210,7 @@ class MoriIoBenchmark:
             max_transfer_batch_size = 32768
             while cur_transfer_batch_size <= max_transfer_batch_size:
                 if self.backend_type in ("rdma", "fabric") or (
-                    self.backend_type == "xgmi" and self.xgmi_multiprocess
+                    self.backend_type == _LINK and self.xgmi_multiprocess
                 ):
                     dist.barrier()
                 total_mem_mb, avg_duration, min_duration, avg_bw, max_bw = (
@@ -1249,13 +1245,13 @@ class MoriIoBenchmark:
             )
 
         if (
-            self.backend_type == "xgmi" and not self.xgmi_multiprocess
+            self.backend_type == _LINK and not self.xgmi_multiprocess
         ) or self.role is EngineRole.INITIATOR:
             print(table)
             self._emit_io_perf(perf_rows)
 
     def run(self):
-        if self.backend_type == "xgmi":
+        if self.backend_type == _LINK:
             self._run_xgmi()
         else:
             self._run_distributed()
@@ -1333,7 +1329,7 @@ def benchmark_xgmi_worker(local_rank, node_rank, args):
         sweep_start_size=args.sweep_start_size,
         sweep_max_size=args.sweep_max_size,
         sweep_step=args.sweep_step,
-        backend_type="xgmi",
+        backend_type=_LINK,
         node_rank=node_rank,
         rank_in_node=local_rank,
         src_gpu=args.src_gpu,
@@ -1444,7 +1440,7 @@ def benchmark_xgmi(args):
             sweep_start_size=args.sweep_start_size,
             sweep_max_size=args.sweep_max_size,
             sweep_step=args.sweep_step,
-            backend_type="xgmi",
+            backend_type=_LINK,
             src_gpu=args.src_gpu,
             dst_gpu=args.dst_gpu,
             num_streams=args.num_streams,
@@ -1484,7 +1480,7 @@ def benchmark_distributed(args):
 def benchmark():
     args = parse_args()
 
-    if args.backend == "xgmi":
+    if args.backend == _LINK:
         benchmark_xgmi(args)
     else:
         benchmark_distributed(args)

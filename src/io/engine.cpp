@@ -44,7 +44,7 @@
 #include "src/io/rdma/backend_impl.hpp"
 #include "src/io/roctx_mori.hpp"  // ADDITIVE: MORI_ROCTX-gated host-send roctx markers
 #include "src/io/sim/backend_impl.hpp"
-#include "src/io/xgmi/backend_impl.hpp"
+#include "src/io/hsl/backend_impl.hpp"
 #ifdef MORI_USE_LIBFABRIC
 #include "src/io/ofi/backend_impl.hpp"
 #endif
@@ -113,7 +113,7 @@ std::string QueryDeviceBusId(int deviceId) {
 }
 
 bool IsAutoXgmiEnabled() {
-  const char* v = mori::LinkEnv("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "MORI_DISABLE_AUTO_XGMI");
+  const char* v = std::getenv("MORI_DISABLE_AUTO_" MORI_LINK_NAME);
   return v != nullptr && v[0] == '0';
 }
 
@@ -437,8 +437,7 @@ bool IOEngine::SupportsXgmiBackendByP2P() const {
 
 void IOEngine::EnsureXgmiBackendCreatedIfSupported() {
   if (!IsAutoXgmiEnabled()) {
-    const char* disableAutoXgmi =
-        mori::LinkEnv("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "MORI_DISABLE_AUTO_XGMI");
+    const char* disableAutoXgmi = std::getenv("MORI_DISABLE_AUTO_" MORI_LINK_NAME);
     if (disableAutoXgmi != nullptr && disableAutoXgmi[0] != '\0' && disableAutoXgmi[0] != '0') {
       MORI_IO_INFO("Auto " MORI_LINK_NAME
                    " creation is disabled by MORI_DISABLE_AUTO_" MORI_LINK_NAME);

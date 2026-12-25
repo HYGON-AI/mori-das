@@ -34,6 +34,7 @@ from contextlib import contextmanager
 import pytest
 import torch
 
+from tests.python.link_env import DISABLE_AUTO_LINK
 from mori.io import (
     BackendType,
     IOEngine,
@@ -188,7 +189,7 @@ def engines():
         num_worker_threads=1,
         enable_notification=True,
     )
-    with temporary_env("MORI_DISABLE_AUTO_XGMI", "1"):
+    with temporary_env(DISABLE_AUTO_LINK, "1"):
         initiator.create_backend(BackendType.RDMA, rdma)
         target.create_backend(BackendType.RDMA, rdma)
     initiator.register_remote_engine(target.get_engine_desc())

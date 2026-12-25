@@ -33,6 +33,7 @@ import pytest
 
 import mori.io
 from mori.cpp import io_sim_profile
+from tests.python.link_env import DISABLE_AUTO_LINK, LINK_NAME
 from mori.io import (
     BackendType,
     EngineDesc,
@@ -54,7 +55,7 @@ _counter = [0]
 PROFILES = {
     "RDMA": {"BW_GBPS": 45, "LATENCY_US": 5, "SEGMENT_NS": 20, "OP_US": 0},
     "TCP": {"BW_GBPS": 10, "LATENCY_US": 30, "SEGMENT_NS": 200, "OP_US": 0},
-    "XGMI": {"BW_GBPS": 50, "LATENCY_US": 10, "SEGMENT_NS": 0, "OP_US": 0},
+    LINK_NAME: {"BW_GBPS": 50, "LATENCY_US": 10, "SEGMENT_NS": 0, "OP_US": 0},
 }
 
 
@@ -237,8 +238,8 @@ def test_rdma_and_tcp_cannot_share_an_engine():
 
 
 def test_xgmi_only_for_same_node_gpu_pairs(sim_env):
-    sim_env.setenv("MORI_DISABLE_AUTO_XGMI", "0")
-    sim_env.setenv("MORI_IO_SIM_XGMI_BW_GBPS", "100")
+    sim_env.setenv(DISABLE_AUTO_LINK, "0")
+    sim_env.setenv(f"MORI_IO_SIM_{LINK_NAME}_BW_GBPS", "100")
     sim_env.setenv("MORI_NODE_ID", "nodeA")
     a, b = make_engine("pf"), make_engine("dc")
     sim_env.setenv("MORI_NODE_ID", "nodeB")

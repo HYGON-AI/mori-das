@@ -30,26 +30,7 @@
 #include <cstdlib>
 #include <cstring>
 
-// ROCm version detection (may already be defined by gpu.hpp)
-#ifndef MORI_USE_AMDSMI
-#if __has_include(<rocm-core/rocm_version.h>)
-#include <rocm-core/rocm_version.h>
-#elif __has_include(<rocm_version.h>)
-#include <rocm_version.h>
-#endif
-#if defined(ROCM_VERSION_MAJOR) && \
-    ((ROCM_VERSION_MAJOR > 10) || (ROCM_VERSION_MAJOR == 10 && ROCM_VERSION_MINOR >= 1))
-#define MORI_USE_AMDSMI 1
-#else
-#define MORI_USE_AMDSMI 0
-#endif
-#endif
-
-#if MORI_USE_AMDSMI
-#include "amd_smi/amdsmi.h"
-#else
-#include "rocm_smi/rocm_smi.h"
-#endif
+#include "mori/application/utils/smi.hpp"
 
 namespace mori {
 namespace application {
@@ -100,7 +81,7 @@ namespace application {
     }                                                                                             \
   } while (0)
 
-#if MORI_USE_AMDSMI
+#if MORI_USE_MODERN_SMI
 #define ROCM_SMI_CHECK(stmt)                                                         \
   do {                                                                               \
     amdsmi_status_t result = (stmt);                                                 \

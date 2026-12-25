@@ -34,7 +34,7 @@
 #include "mori/io/backend.hpp"
 #include "mori/io/common.hpp"
 #include "mori/io/engine.hpp"
-#include "src/io/xgmi/hip_resource_pool.hpp"
+#include "src/io/hsl/hip_resource_pool.hpp"
 
 namespace mori {
 namespace io {

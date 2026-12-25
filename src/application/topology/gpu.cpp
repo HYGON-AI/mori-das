@@ -42,7 +42,7 @@ namespace application {
 // On ROCm 10.0 and earlier, we use rocm_smi (librocm_smi64).
 namespace {
 
-#if MORI_USE_AMDSMI
+#if MORI_USE_MODERN_SMI
 // ---- amd_smi path (ROCm 10.1+) ----
 
 // The libamd_smi already mapped into the process, if any: torch brings its own
@@ -84,12 +84,16 @@ void* LoadedAmdSmi() {
 }
 
 void* OpenAmdSmi() {
+#if MORI_USE_DTK
+  const char* explicitPath = std::getenv("MORI_HCU_SMI_PATH");
+#else
   const char* explicitPath = std::getenv("MORI_AMD_SMI_PATH");
+#endif
   if (!(explicitPath && explicitPath[0])) {
     if (void* h = LoadedAmdSmi()) return h;
   }
   const char* candidates[] = {
-      std::getenv("MORI_AMD_SMI_PATH"),  "libamd_smi.so",      "/opt/rocm/lib/libamd_smi.so",
+      explicitPath,                      "libamd_smi.so",      "/opt/rocm/lib/libamd_smi.so",
       std::getenv("MORI_ROCM_SMI_PATH"), "librocm_smi64.so.1", "librocm_smi64.so",
       "/opt/rocm/lib/librocm_smi64.so.1"};
   for (const char* path : candidates) {
@@ -111,7 +115,7 @@ Fn Sym(void* handle, const char* name) {
   return reinterpret_cast<Fn>(sym);
 }
 
-#define AMDSMI_FN(lib, name) auto name = Sym<decltype(&::name)>(lib, #name)
+#define MORI_SMI_FN(lib, name) auto name = Sym<decltype(&::name)>(lib, #name)
 
 #else
 // ---- rocm_smi path (ROCm <= 10.0) ----
@@ -157,7 +161,7 @@ TopoSystemGpu::TopoSystemGpu() {
 
 TopoSystemGpu::~TopoSystemGpu() {}
 
-#if MORI_USE_AMDSMI
+#if MORI_USE_MODERN_SMI
 // ---- amd_smi Load() (ROCm 10.1+) ----
 // Uses socket/processor handle model instead of flat device indices.
 // In amd_smi, each GPU is modeled as its own socket with one processor,
@@ -173,15 +177,15 @@ PciBusId AmdSmiBdf2PciBusId(amdsmi_bdf_t bdf) {
 
 void TopoSystemGpu::Load() {
   void* lib = OpenAmdSmi();
-  AMDSMI_FN(lib, amdsmi_init);
-  AMDSMI_FN(lib, amdsmi_shut_down);
-  AMDSMI_FN(lib, amdsmi_get_socket_handles);
-  AMDSMI_FN(lib, amdsmi_get_processor_handles);
-  AMDSMI_FN(lib, amdsmi_get_gpu_device_bdf);
-  AMDSMI_FN(lib, amdsmi_topo_get_p2p_status);
-  AMDSMI_FN(lib, amdsmi_topo_get_link_type);
-  AMDSMI_FN(lib, amdsmi_topo_get_link_weight);
-  AMDSMI_FN(lib, amdsmi_status_code_to_string);
+  MORI_SMI_FN(lib, amdsmi_init);
+  MORI_SMI_FN(lib, amdsmi_shut_down);
+  MORI_SMI_FN(lib, amdsmi_get_socket_handles);
+  MORI_SMI_FN(lib, amdsmi_get_processor_handles);
+  MORI_SMI_FN(lib, amdsmi_get_gpu_device_bdf);
+  MORI_SMI_FN(lib, amdsmi_topo_get_p2p_status);
+  MORI_SMI_FN(lib, amdsmi_topo_get_link_type);
+  MORI_SMI_FN(lib, amdsmi_topo_get_link_weight);
+  MORI_SMI_FN(lib, amdsmi_status_code_to_string);
 
   ROCM_SMI_CHECK(amdsmi_init(AMDSMI_INIT_AMD_GPUS));
 

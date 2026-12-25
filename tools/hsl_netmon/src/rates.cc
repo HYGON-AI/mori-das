@@ -68,12 +68,12 @@ RateCalc::RateCalc(const std::string& experiment, const std::string& host, int g
   // without assuming a GPU model; no extra points are sent.
   int links = 0;
   for (int p = 0; p < kNumLinks; ++p) links += peer[p] >= 0;
-  interval_.head = "{\"metric\":{\"__name__\":\"xgmi_interval_seconds\"" + base + ",\"links\":\"" +
+  interval_.head = "{\"metric\":{\"__name__\":\"hsl_interval_seconds\"" + base + ",\"links\":\"" +
                    std::to_string(links) + "\",\"link_max_bytes_per_second\":\"" +
                    std::to_string(static_cast<unsigned long long>(link_max)) + "\"},\"values\":[";
-  pcie_.head = "{\"metric\":{\"__name__\":\"xgmi_pcie_inst\"" + base + "},\"values\":[";
+  pcie_.head = "{\"metric\":{\"__name__\":\"hsl_pcie_inst\"" + base + "},\"values\":[";
   static const char* const kDir[2] = {"rd", "wr"};
-  static const char* const kName[2] = {"xgmi_bytes", "xgmi_rate_bytes_per_second"};
+  static const char* const kName[2] = {"hsl_bytes", "hsl_rate_bytes_per_second"};
   for (int p = 0; p < kNumLinks; ++p) {
     if (peer[p] < 0) continue;
     connected_[p] = true;

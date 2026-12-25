@@ -19,32 +19,26 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-// `xgmi-netmon record`: one sampler thread per GPU, a writer thread, an optional push thread.
+// `hsl-netmon import`: writes recordings into VictoriaMetrics with the same rules as the live
+// push.
 //
-// Sampler: wakes on the wall-clock grid (multiples of the period in CLOCK_REALTIME, like
-// ainic-netmon) with clock_nanosleep(TIMER_ABSTIME), preads gpu_metrics and, when
-// firmware_timestamp changed, offers the record to the writer ring and the push ring. It never
-// blocks and never allocates: a full ring drops the record and counts it.
-// Writer: drains the rings into DIR/xgmi_gpu<N>.bin every 100 ms.
-// Push: every 1 s turns new records into interval points (rates.h) and POSTs them; a failed POST
-// drops its points (counted) and is never resent.
+// An experiment's host is imported as a whole. If VictoriaMetrics already has hsl series for an
+// experiment and host (e.g. from the live push), the import is refused unless --replace is given;
+// --replace deletes only the hsl_* series of that experiment and host first.
 #pragma once
 
-#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace xgmi {
 
-struct RecordOptions {
-  std::string out;        // may contain {host}
-  double duration_s = 0;  // 0: until SIGINT / SIGTERM
-  uint64_t period_ns = 2000000;
-  std::string push_url;    // empty: no live push
-  std::string experiment;  // empty: name of the output's parent directory
-  std::string host_id;     // empty: the hostname
-  std::string drm_root = "/sys/class/drm";
+struct ImportOptions {
+  std::vector<std::string> dirs;
+  std::string url = "http://127.0.0.1:8428";
+  std::string experiment;  // empty: the one stored in the recordings
+  bool replace = false;
 };
 
-int RunRecord(const RecordOptions& opt);
+int RunImport(const ImportOptions& opt);
 
 }  // namespace xgmi

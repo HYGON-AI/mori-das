@@ -19,25 +19,36 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-// The VictoriaMetrics calls xgmi-netmon makes.
+// GPU discovery: cards with HSL under /sys/class/drm, their gpu_metrics layout and peers.
 #pragma once
 
 #include <string>
+#include <vector>
 
-#include "http.h"
+#include "gpu_metrics.h"
 
 namespace xgmi {
 
-bool VmHealthy(const Url& url, std::string* err);
-// 1: VictoriaMetrics has xgmi series for this experiment and host, 0: none, -1: error (*err set).
-int VmHasSeries(const Url& url, const std::string& experiment, const std::string& host,
-                std::string* err);
-// Deletes every xgmi_* series of this experiment and host.
-bool VmDeleteSeries(const Url& url, const std::string& experiment, const std::string& host,
-                    std::string* err);
-// POSTs JSON lines (RateCalc::Flush) to /api/v1/import. `idle_ms` / `total_ms` as HttpRequest.
-bool VmImport(const Url& url, const std::string& body, int idle_ms, int total_ms, std::string* err);
-// Imported historical data is not visible to cached queries until this is called.
-void VmResetCache(const Url& url);
+struct Gpu {
+  int idx = 0;               // position in card order (card0, card8, ... -> 0, 1, ...)
+  std::string card;          // "card8"
+  std::string pci;           // "0000:15:00.0"
+  std::string metrics_path;  // .../device/gpu_metrics
+  Layout layout;
+  double link_max = 0;    // bytes/s per direction
+  bool has_pcie = false;  // gpu_metrics has pcie_bandwidth_inst
+  int peer[kNumLinks];    // HSL port -> peer GPU idx, -1 if the port is not connected
+};
+
+struct PortLine {
+  int src_node, src_port, dst_node;
+};
+
+// Parses xgmi_port_num lines like "01:05 ->  02:05". Returns false on a malformed line.
+bool ParsePortNum(const std::string& text, std::vector<PortLine>* out, std::string* err);
+
+// Lists GPUs below `drm_root` (normally /sys/class/drm). Returns false and sets *err on failure;
+// an empty list with true means no GPU has HSL.
+bool Discover(const std::string& drm_root, std::vector<Gpu>* gpus, std::string* err);
 
 }  // namespace xgmi

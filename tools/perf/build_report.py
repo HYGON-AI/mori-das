@@ -48,13 +48,26 @@ import glob
 import html
 import json
 import os
+import re
 
 # Kernel display + sort order for the EP tables.
 _KERNEL_TYPE_LABEL = {"v0": "V0", "v1": "V1", "v1_ll": "V1-LL", "async_ll": "ASYNC-LL"}
 _KERNEL_TYPE_ORDER = {"v0": 3, "v1": 1, "v1_ll": 2, "async_ll": 4}
 
 
-def _series_key(category, params):
+def _io_backend(backend, platform):
+    # Historical HCU results used the internal backend key. Use the recorded
+    # platform, since reports can combine results from different machines.
+    if backend == "xgmi" and re.search(
+        r"(?<![a-z0-9])(?:hcu|hygon|gfx93[68]|[nb]mz[0-9]*)(?![a-z0-9])",
+        str(platform or ""),
+        re.IGNORECASE,
+    ):
+        return "hsl"
+    return backend
+
+
+def _series_key(category, params, platform=None):
     p = params or {}
     if category == "intra_ep":
         return (
@@ -71,7 +84,7 @@ def _series_key(category, params):
         )
     if category == "io":
         return (
-            f"{p.get('op_type')}/{p.get('backend')} "
+            f"{p.get('op_type')}/{_io_backend(p.get('backend'), platform)} "
             f"msg{p.get('msg_size')} bs{p.get('batch_size')}"
         )
     return json.dumps(params, sort_keys=True)
@@ -83,7 +96,7 @@ def _dedup_key(rec):
         rec.get("platform"),
         rec.get("python"),
         rec.get("run_id"),
-        _series_key(rec.get("category"), rec.get("params", {})),
+        _series_key(rec.get("category"), rec.get("params", {}), rec.get("platform")),
     )
 
 
@@ -543,7 +556,7 @@ def _io_section(records):
         rows.append(
             {
                 "platform": rec.get("platform") or "unknown",
-                "backend": (p.get("backend") or "rdma"),
+                "backend": _io_backend(p.get("backend") or "rdma", rec.get("platform")),
                 "op": (p.get("op_type") or "write"),
                 "msg": p.get("msg_size"),
                 "batch": p.get("batch_size"),

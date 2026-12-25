@@ -89,7 +89,7 @@ struct Stream {
   bool ipc_unverified = false;  // ipc enabled on a firmware outside the verified list
   int cpu = -1;
 
-  // nic_ prefix: other tools (xgmi-netmon: xgmi_*) can record into the same directory.
+  // nic_ prefix: other tools (hsl-netmon: hsl_*) can record into the same directory.
   std::string file() const { return "nic_" + netdev + "." + src->kind() + ".bin"; }
   size_t record_words() const { return kRecordHeaderWords + src->names().size(); }
 

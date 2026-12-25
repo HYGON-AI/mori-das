@@ -163,7 +163,7 @@ def check_wheel(path: str) -> None:
             f"{name} ships UMBP but no mori/{_UMBP_PYBINDS}; check setup.py package_data"
         )
     _check_netmon_in_wheel(name, zf_infos(path))
-    _check_xgmi_netmon_in_wheel(name, zf_infos(path))
+    _check_hsl_netmon_in_wheel(name, zf_infos(path))
     _check_cco_bitcode_in_wheel(name, members, texts)
     print(f"verify_install: {name} carries every required extension")
 
@@ -258,27 +258,25 @@ def _check_netmon_in_wheel(name: str, infos: dict) -> None:
     print(f"verify_install: {name} carries ainic-netmon and its entry points")
 
 
-_XGMI_NETMON_BIN = "mori/bin/xgmi-netmon"
-_XGMI_NETMON_MODULE = "mori/xgmi_netmon_entry.py"
+_HSL_NETMON_BIN = "mori/bin/hsl-netmon"
+_HSL_NETMON_MODULE = "mori/hsl_netmon_entry.py"
 
 
-def _check_xgmi_netmon_in_wheel(name: str, infos: dict) -> None:
-    """xgmi-netmon (BUILD_XGMI_NETMON, default ON): binary executable, entry module present."""
-    binary = "mori/bin/hsl-netmon" if "mori/bin/hsl-netmon" in infos else _XGMI_NETMON_BIN
+def _check_hsl_netmon_in_wheel(name: str, infos: dict) -> None:
+    """Check the optional link recorder binary and its entry point."""
+    binary = _HSL_NETMON_BIN
     if binary not in infos:
         print(f"verify_install: {name} ships no link recorder")
         return
     if not (infos[binary].external_attr >> 16) & 0o111:
         _fail(f"{name}: {binary} is not executable")
-    if _XGMI_NETMON_MODULE not in infos:
+    if _HSL_NETMON_MODULE not in infos:
         _fail(f"{name} ships {binary} without its entry point")
     print(f"verify_install: {name} carries {binary} and its entry point")
 
 
-def _check_xgmi_netmon_installed(pkg: str) -> None:
+def _check_hsl_netmon_installed(pkg: str) -> None:
     exe = os.path.join(pkg, "bin", "hsl-netmon")
-    if not os.path.exists(exe):
-        exe = os.path.join(pkg, "bin", "xgmi-netmon")
     if not os.path.exists(exe):
         print("verify_install: link recorder not installed")
         return
@@ -288,7 +286,7 @@ def _check_xgmi_netmon_installed(pkg: str) -> None:
     out = subprocess.run([exe, "version"], capture_output=True, text=True, timeout=30)
     if out.returncode != 0 or not out.stdout.startswith(os.path.basename(exe)):
         _fail(f"{exe} version failed: {out.stderr.strip() or out.stdout.strip()}")
-    import mori.xgmi_netmon_entry  # noqa: F401
+    import mori.hsl_netmon_entry  # noqa: F401
 
     print(f"verify_install: {out.stdout.strip()} runs from {exe}")
 
@@ -394,7 +392,7 @@ def check_install() -> None:
         "verify_install: mori.ops/io/shmem libraries need none of UMBP's dependencies"
     )
     _check_netmon_installed(pkg)
-    _check_xgmi_netmon_installed(pkg)
+    _check_hsl_netmon_installed(pkg)
     _check_cco_bitcode_installed()
 
 

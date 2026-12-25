@@ -26,6 +26,7 @@ import threading
 import time
 from contextlib import contextmanager
 import torch
+from tests.python.link_env import DISABLE_AUTO_LINK
 from mori.io import (
     IOEngineConfig,
     BackendType,
@@ -61,7 +62,7 @@ def create_connected_engine_pair(
         num_worker_threads=num_worker_threads,
         enable_notification=enable_notification,
     )
-    with temporary_env("MORI_DISABLE_AUTO_XGMI", "1"):
+    with temporary_env(DISABLE_AUTO_LINK, "1"):
         initiator.create_backend(BackendType.RDMA, config)
         target.create_backend(BackendType.RDMA, config)
 
@@ -189,7 +190,7 @@ def test_rdma_backend_config_chunking_fields():
 
 @pytest.mark.skipif(torch.cuda.device_count() < 1, reason="requires GPU")
 def test_rdmabackend_auto_creates_xgmi_backend_for_gpu_mem(monkeypatch):
-    monkeypatch.setenv("MORI_DISABLE_AUTO_XGMI", "0")
+    monkeypatch.setenv(DISABLE_AUTO_LINK, "0")
     config = IOEngineConfig(
         host="127.0.0.1",
         port=0,
@@ -206,7 +207,7 @@ def test_rdmabackend_auto_creates_xgmi_backend_for_gpu_mem(monkeypatch):
 
 @pytest.mark.skipif(torch.cuda.device_count() < 1, reason="requires GPU")
 def test_rdmabackend_auto_xgmi_can_be_disabled(monkeypatch):
-    monkeypatch.setenv("MORI_DISABLE_AUTO_XGMI", "1")
+    monkeypatch.setenv(DISABLE_AUTO_LINK, "1")
     config = IOEngineConfig(
         host="127.0.0.1",
         port=0,
@@ -223,7 +224,7 @@ def test_rdmabackend_auto_xgmi_can_be_disabled(monkeypatch):
 
 @pytest.mark.skipif(torch.cuda.device_count() < 2, reason="requires 2 GPUs")
 def test_intra_node_prefers_xgmi_after_rdma_creation(monkeypatch):
-    monkeypatch.setenv("MORI_DISABLE_AUTO_XGMI", "0")
+    monkeypatch.setenv(DISABLE_AUTO_LINK, "0")
     config = IOEngineConfig(
         host="127.0.0.1",
         port=0,
@@ -704,7 +705,7 @@ def test_xgmi_fence_reports_a_peer_it_cannot_place_as_not_cut(monkeypatch):
     # A peer's XGMI mapping of our memory cannot be revoked, and dropping the peer from
     # the address book does not revoke it either: only a peer known to sit on another
     # node is sure to have no XGMI path into this engine.
-    monkeypatch.setenv("MORI_DISABLE_AUTO_XGMI", "0")
+    monkeypatch.setenv(DISABLE_AUTO_LINK, "0")
     config = IOEngineConfig(host="127.0.0.1", port=0)
 
     def engine(key, node):
@@ -848,7 +849,7 @@ def test_restarted_peer_refused_until_unfenced():
     restarted = IOEngine(
         key=initiator_key, config=IOEngineConfig(host="127.0.0.1", port=0)
     )
-    with temporary_env("MORI_DISABLE_AUTO_XGMI", "1"):
+    with temporary_env(DISABLE_AUTO_LINK, "1"):
         restarted.create_backend(
             BackendType.RDMA,
             RdmaBackendConfig(
@@ -1008,7 +1009,7 @@ def test_batch_signals_before_the_next_batch_overflows_the_send_queue():
         enable_notification=False,
     )
     backend.max_send_wr = 16
-    with temporary_env("MORI_DISABLE_AUTO_XGMI", "1"):
+    with temporary_env(DISABLE_AUTO_LINK, "1"):
         initiator.create_backend(BackendType.RDMA, backend)
         target.create_backend(BackendType.RDMA, backend)
     initiator.register_remote_engine(target.get_engine_desc())

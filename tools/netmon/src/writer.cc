@@ -188,7 +188,7 @@ Status Writer::DoPrepare() {
     created_dir_ = true;
   } else {
     if (!S_ISDIR(sb.st_mode)) return Status::Error(dir_ + " exists and is not a directory");
-    // Other tools may record into the same directory (xgmi-netmon writes xgmi_* files):
+    // Other tools may record into the same directory (hsl-netmon writes hsl_* files):
     // refuse only if one of ours is already there (NETMON_SHARED_STACK_DESIGN §1).
     DIR* d = opendir(dir_.c_str());
     if (!d) return Status::Errno("opendir " + dir_, errno);

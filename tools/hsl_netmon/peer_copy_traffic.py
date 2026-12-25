@@ -20,13 +20,13 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""Known XGMI traffic for checking xgmi-netmon: torch peer copies with exact byte counts.
+"""Known HSL traffic for checking hsl-netmon: torch peer copies with exact byte counts.
 
-Run inside a ROCm + torch container on an 8-GPU node while `xgmi-netmon record` (with
+Run inside a ROCm + torch container on an 8-GPU node while `hsl-netmon record` (with
 --push, or imported afterwards) runs on the host.
 Phases (10 s each, 5 s apart): GPU0->GPU1, GPU1->GPU0, ring i->i+1 on all GPUs.
 Prints one JSON line per phase with wall-clock start/end and the bytes copied per pair; compare
-with sum_over_time(xgmi_bytes{...}[end-start]) at `end`.
+with sum_over_time(hsl_bytes{...}[end-start]) at `end`.
 
 Result on MI355X, one pair at a time: sender wr = receiver rd = 1.134x the copied bytes on
 n06-21 (1.118x on Crusoe v3-088), and 0.57x in the opposite direction. With several flows at once

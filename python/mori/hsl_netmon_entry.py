@@ -19,10 +19,10 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
-"""Entry point for xgmi-netmon, the XGMI bandwidth recorder (``tools/xgmi_netmon``).
+"""Entry point for hsl-netmon, the HSL bandwidth recorder (``tools/hsl_netmon``).
 
-The recorder is a standalone C++ binary shipped as ``mori/bin/xgmi-netmon``; this shim only
-locates and execs it, so it behaves exactly like the binary built from tools/xgmi_netmon. It
+The recorder is a standalone C++ binary shipped as ``mori/bin/hsl-netmon``; this shim only
+locates and execs it, so it behaves exactly like the binary built from tools/hsl_netmon. It
 needs no root. ``record``, ``import`` and ``list`` are subcommands of the binary.
 """
 
@@ -33,12 +33,7 @@ from typing import List, Optional
 
 
 def binary_path() -> Path:
-    directory = Path(__file__).resolve().parent / "bin"
-    for name in ("hsl-netmon", "xgmi-netmon"):
-        if (directory / name).is_file():
-            return directory / name
-    sdk = Path(os.environ.get("ROCM_PATH") or os.environ.get("HIP_PATH") or "/opt/dtk")
-    return directory / ("hsl-netmon" if (sdk / ".dtk_version").is_file() else "xgmi-netmon")
+    return Path(__file__).resolve().parent / "bin" / "hsl-netmon"
 
 
 def run(args: List[str]) -> int:

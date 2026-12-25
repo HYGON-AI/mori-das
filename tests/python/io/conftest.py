@@ -1,17 +1,17 @@
 # Copyright (c) 2026 Hygon Information Technology Co., Ltd.
 # SPDX-License-Identifier: MIT
 
-import os
 from pathlib import Path
 
 import pytest
+
+from tests.python.link_env import LINK_NAME
 
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(items):
     """Keep Python names and -k selection intact, then label HCU test output."""
-    sdk = Path(os.environ.get("ROCM_PATH") or os.environ.get("HIP_PATH") or "/opt/dtk")
-    if not (sdk / ".dtk_version").is_file():
+    if LINK_NAME != "HSL":
         return
     directory = Path(__file__).parent
     for item in items:

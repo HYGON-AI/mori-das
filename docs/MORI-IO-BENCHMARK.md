@@ -117,15 +117,18 @@ each other, but the second process has to arrive within the budget.
 `--master-ip` is rank 0's IP and is passed identically on both ranks; `--self-ip`
 is the address each rank advertises to its peer.
 
+HCU builds use `MORI_DISABLE_AUTO_HSL`, `--backend hsl` and `--hsl-*` options.
+For non-DTK builds, use `MORI_DISABLE_AUTO_XGMI`, `--backend xgmi` and `--xgmi-*`.
+
 ```bash
 # On the TARGET node (rank 1) — start this FIRST:
-MORI_DISABLE_AUTO_XGMI=1 build/tests/cpp/bench_engine \
+MORI_DISABLE_AUTO_HSL=1 build/tests/cpp/bench_engine \
     --rank 1 --master-ip <rank0_ip> --self-ip <rank1_ip> --port 18515 \
     --op write --all --sweep-start 1048576 --sweep-max 33554432 --sweep-step 1048576 \
     --iters 500 --warmup-iters 50 --num-qp-per-transfer 4 --enable-sess
 
 # On the INITIATOR node (rank 0) — start this SECOND (prints the results table):
-MORI_DISABLE_AUTO_XGMI=1 build/tests/cpp/bench_engine \
+MORI_DISABLE_AUTO_HSL=1 build/tests/cpp/bench_engine \
     --rank 0 --master-ip <rank0_ip> --self-ip <rank0_ip> --port 18515 \
     --op write --all --sweep-start 1048576 --sweep-max 33554432 --sweep-step 1048576 \
     --iters 500 --warmup-iters 50 --num-qp-per-transfer 4 --enable-sess
@@ -171,13 +174,13 @@ Most flags share names with the Python benchmark (`--op-type`/`--op`,
 |--------|------------------|-------|
 | `torchrun ... --node_rank` | `--rank 0` / `--rank 1` | C++ rendezvous runs over MORI's socket bootstrap; rank 0 is the root, and the second process must arrive within `MORI_BOOTSTRAP_TIMEOUT`. |
 | `--host` | `--master-ip` + `--self-ip` | `--host` is accepted as a spelling of `--master-ip`. `--master-ip` = rank 0's IP, same on both ranks; `--self-ip` = the control-plane IP each rank advertises to the peer, which Python does not need because torchrun supplies it. |
-| `--src-gpu` / `--dst-gpu` | `--gpu` / `--target-dev-offset` | Python's names are accepted: `--src-gpu` is `--gpu`, and `--dst-gpu N` sets `--target-dev-offset` to `N - gpu` (passing both a conflicting `--dst-gpu` and `--target-dev-offset` is rejected). Under `--xgmi-single-process` they are the two local GPUs directly. |
+| `--src-gpu` / `--dst-gpu` | `--gpu` / `--target-dev-offset` | Python's names are accepted: `--src-gpu` is `--gpu`, and `--dst-gpu N` sets `--target-dev-offset` to `N - gpu` (passing both a conflicting `--dst-gpu` and `--target-dev-offset` is rejected). Under `--hsl-single-process` they are the two local GPUs directly. |
 | `--num-initiator-dev` / `--num-target-dev` | same | One process per GPU on each side, forked before any HIP call; initiator local *i* pairs with target local *i*, driving GPU `--gpu + i`. The two counts must be equal, as Python asserts. Each pair prints its own `[gpu N]`-prefixed row and rank 0 adds an `[AGGREGATE]` line summing bandwidth across pairs — Python prints per-rank tables with no aggregate. |
 | `--enable-batch-transfer` (default OFF) | `--enable-batch-transfer` / `--disable-batch-transfer` (C++ default **ON**) | Same meaning as Python: **ON** = one N-descriptor batch request (the nixl-equivalent; nixl always batches); **OFF** = `--transfer-batch-size` N *individual* single-transfer submissions per iteration (Python `run_single_once`). The C++ tool defaults **ON** so the out-of-the-box run and `--all-batch` sweep are nixl-comparable; pass `--disable-batch-transfer` for the Python single-submission path. |
 | `--iters` (default `128`) | `--iters` (default `500`), plus `--warmup-iters` | Only the warmup flag is new: it runs untimed iterations before the timed region, matching nixl's `--warmup_iter`. |
 | `--sweep-start-size` / `--sweep-max-size` | `--sweep-start` / `--sweep-max` (long names also accepted) | Names only; `--sweep-step` (`0` = geometric ×2, `>0` = linear) behaves the same in both. |
-| `--backend rdma\|xgmi\|fabric` | same | `--num-streams` / `--num-events` size the XGMI **and** FABRIC HIP pools, as in Python. `fabric` (UALink scale-up, GPU memory only) needs a host whose GPUs expose `/sys/bus/pci/devices/*/ualink`; on RoCE-only hardware the first transfer fails with `No backend can handle ...`, followed by the reason Fabric rejected the pair. |
-| `--xgmi-multiprocess` (default OFF) | `--xgmi-single-process` (default OFF, i.e. multiprocess) | The defaults are **opposite**. The C++ tool's two-rank path is already Python's `--xgmi-multiprocess`: two processes with distinct engine keys, so the backend takes its `hipIpc*` route. `--xgmi-single-process` adds Python's *default* instead — one process owning both GPUs, no rendezvous and no IPC. `--xgmi-multiprocess` is accepted to document intent but is a no-op. |
+| `--backend rdma\|hsl\|fabric` | same | `--num-streams` / `--num-events` size the HSL **and** FABRIC HIP pools, as in Python. `fabric` (UALink scale-up, GPU memory only) needs a host whose GPUs expose `/sys/bus/pci/devices/*/ualink`; on RoCE-only hardware the first transfer fails with `No backend can handle ...`, followed by the reason Fabric rejected the pair. |
+| `--hsl-multiprocess` (default OFF) | `--hsl-single-process` (default OFF, i.e. multiprocess) | The defaults are **opposite**. The C++ tool's two-rank path is already Python's `--hsl-multiprocess`: two processes with distinct engine keys, so the backend takes its `hipIpc*` route. `--hsl-single-process` adds Python's *default* instead — one process owning both GPUs, no rendezvous and no IPC. `--hsl-multiprocess` is accepted to document intent but is a no-op. |
 | *(always on)* | `--skip-validate` | Both tools verify transferred data as part of the run. Python compares the target's buffer byte-for-byte over gloo; the C++ tool seeds a rank- and offset-dependent pattern and exchanges one checksum per transferred slot after the sweep (so the check is O(batch) on the wire but still covers every byte), printing `validation: OK` or naming the first mismatching slot and exiting non-zero. `--skip-validate` opts out; passing it to only one rank is safe — that rank contributes nothing and the run reports `validation: skipped` rather than hanging. |
 
 > `--self-ip` must be an address the peer can reach over TCP, since it becomes the
@@ -189,17 +192,17 @@ Most flags share names with the Python benchmark (`--op-type`/`--op`,
 > bootstrap picks its local interface independently of both, so set
 > `MORI_SOCKET_IFNAME` when that choice has no route to the peer.
 >
-> `MORI_DISABLE_AUTO_XGMI` gates only the RDMA→XGMI *fallback* for hosts with no
+> `MORI_DISABLE_AUTO_HSL` gates only the RDMA→HSL *fallback* for hosts with no
 > active RDMA device, and that fallback is off unless the variable is literally
 > `0`. The `=1` above is therefore belt-and-braces, worth keeping only where
 > something in the environment sets it to `0`.
 >
-> For `--backend xgmi`, run both ranks on the **same** host with different `--gpu`
-> (XGMI is intra-node) and the same `--master-ip`/`--self-ip`; their engine control
+> For `--backend hsl`, run both ranks on the **same** host with different `--gpu`
+> (HSL is intra-node) and the same `--master-ip`/`--self-ip`; their engine control
 > ports still differ because those are derived from the rank. The backend is
 > created explicitly, so no env var is needed. That two-rank form measures the
-> *cross-process* XGMI path (distinct engine keys ⇒ `hipIpc*`). To measure what the
-> Python benchmark measures by default, pass `--xgmi-single-process` with
+> *cross-process* HSL path (distinct engine keys ⇒ `hipIpc*`). To measure what the
+> Python benchmark measures by default, pass `--hsl-single-process` with
 > `--src-gpu`/`--dst-gpu`: one process owns both GPUs, there is no rendezvous and no
 > IPC, so `--rank`/`--master-ip` are not needed and small-message numbers become
 > directly comparable to Python's.
@@ -255,8 +258,8 @@ torchrun --nnodes=2 --node_rank=0 --nproc_per_node=1 \
 
 | Argument | Description |
 |----------|-------------|
-| `--backend` | `rdma` (cross-node), `xgmi` (intra-node), or `fabric` (cross-node UALink super-node, same vPOD) |
-| `--num-streams` / `--num-events` | HIP stream/event pool size for `xgmi`/`fabric` backends (default `64`) |
+| `--backend` | `rdma` (cross-node), `hsl` (intra-node), or `fabric` (cross-node UALink super-node, same vPOD) |
+| `--num-streams` / `--num-events` | HIP stream/event pool size for `hsl`/`fabric` backends (default `64`) |
 | `--buffer-size` | Message size per transfer (bytes) |
 | `--all` | Sweep message size from 8B to 1MB |
 | `--sweep-start-size` | Starting message size when using `--all` sweep |

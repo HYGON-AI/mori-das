@@ -48,7 +48,7 @@ int VmHasSeries(const Url& url, const std::string& experiment, const std::string
   // Without start/end VictoriaMetrics only looks at the last few minutes, and start=0 counts as
   // unset: ask for all time (data stamped a little in the future included).
   const std::string q = "/api/v1/series?limit=1&start=1&end=4102444800&match[]=" +
-                        UrlEncode(Selector("xgmi_interval_seconds", experiment, host));
+                        UrlEncode(Selector("hsl_interval_seconds", experiment, host));
   const int st = HttpRequest(url, "GET", q, "", 5000, 5000, &body, err);
   if (st != 200) {
     if (st > 0)
@@ -65,7 +65,7 @@ int VmHasSeries(const Url& url, const std::string& experiment, const std::string
 bool VmDeleteSeries(const Url& url, const std::string& experiment, const std::string& host,
                     std::string* err) {
   std::string body;
-  const std::string sel = "{__name__=~\"xgmi_.*\",experiment=\"" + EscapeLabel(experiment) +
+  const std::string sel = "{__name__=~\"hsl_.*\",experiment=\"" + EscapeLabel(experiment) +
                           "\",host=\"" + EscapeLabel(host) + "\"}";
   const int st =
       HttpRequest(url, "POST", "/api/v1/admin/tsdb/delete_series?match[]=" + UrlEncode(sel), "",

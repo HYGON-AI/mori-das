@@ -138,8 +138,8 @@ DIR/nic_<netdev>.<source>.bin   fixed-size records of little-endian u64:
 `t0`, and `real_err` is the time it took to read it (an error bound for wall-clock
 alignment). A recording killed mid-write may end with a partial record; readers drop it.
 
-Every file starts with `nic_`, so other tools can record into the same directory (xgmi-netmon
-writes `xgmi_*`); the recorder refuses a directory only if it already holds ainic-netmon files.
+Every file starts with `nic_`, so other tools can record into the same directory (hsl-netmon
+writes `hsl_*`); the recorder refuses a directory only if it already holds ainic-netmon files.
 Recordings made before the prefix (`.lock`, `meta.json`, `<netdev>.<source>.bin`) are still
 read.
 

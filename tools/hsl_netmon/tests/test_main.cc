@@ -19,7 +19,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-// Unit tests for xgmi-netmon. No GPU needed: gpu_metrics captures from MI355X (v1.8 from amdgpu
+// Unit tests for hsl-netmon. No GPU needed: gpu_metrics captures from MI355X (v1.8 from amdgpu
 // 6.16.6, v1.9 from amdgpu 6.16.13), a fake /sys/class/drm tree and a fake VictoriaMetrics.
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -81,7 +81,9 @@ std::string ReadFile(const std::string& path) {
   return ss.str();
 }
 
-std::string Fixture(const char* name) { return ReadFile(std::string(XGMI_FIXTURES) + "/" + name); }
+std::string Fixture(const char* name) {
+  return ReadFile(std::string(HSL_FIXTURES) + "/" + name);
+}
 
 const uint8_t* U8(const std::string& s) { return reinterpret_cast<const uint8_t*>(s.data()); }
 
@@ -286,7 +288,7 @@ void TestLayoutErrors() {
 void TestPortNum() {
   std::vector<PortLine> p;
   std::string err;
-  CHECK(ParsePortNum(Fixture("xgmi_port_num_card0.txt"), &p, &err));
+  CHECK(ParsePortNum(Fixture("hsl_port_num_card0.txt"), &p, &err));
   CHECK(p.size() == 7);
   CHECK(p[0].src_node == 1 && p[0].src_port == 5 && p[0].dst_node == 2);
   CHECK(p[6].src_port == 6 && p[6].dst_node == 8);
@@ -334,16 +336,16 @@ void TestRates() {
   const std::string LI = L + ",\"links\":\"1\",\"link_max_bytes_per_second\":\"72000000000\"";
   const std::string T1 = "1000000000125", T3 = "1000000000129", T4 = "1000000000131";
   CHECK_STR(out,
-            M + "xgmi_interval_seconds" + LI +
+            M + "hsl_interval_seconds" + LI +
                 "},\"values\":[0.002000000,0.002000000,0.002000000],\"timestamps\":[" + T1 + "," +
-                T3 + "," + T4 + "]}\n" + M + "xgmi_pcie_inst" + L +
+                T3 + "," + T4 + "]}\n" + M + "hsl_pcie_inst" + L +
                 "},\"values\":[1107,57,57],\"timestamps\":[" + T1 + "," + T3 + "," + T4 + "]}\n" +
-                M + "xgmi_bytes" + L + ",\"peer\":\"4\",\"dir\":\"rd\"},\"values\":[1024000,0]," +
-                "\"timestamps\":[" + T1 + "," + T4 + "]}\n" + M + "xgmi_rate_bytes_per_second" + L +
+                M + "hsl_bytes" + L + ",\"peer\":\"4\",\"dir\":\"rd\"},\"values\":[1024000,0]," +
+                "\"timestamps\":[" + T1 + "," + T4 + "]}\n" + M + "hsl_rate_bytes_per_second" + L +
                 ",\"peer\":\"4\",\"dir\":\"rd\"},\"values\":[5.12e+08,0],\"timestamps\":[" + T1 +
-                "," + T4 + "]}\n" + M + "xgmi_bytes" + L +
+                "," + T4 + "]}\n" + M + "hsl_bytes" + L +
                 ",\"peer\":\"4\",\"dir\":\"wr\"},\"values\":[0,102400]," + "\"timestamps\":[" + T1 +
-                "," + T3 + "]}\n" + M + "xgmi_rate_bytes_per_second" + L +
+                "," + T3 + "]}\n" + M + "hsl_rate_bytes_per_second" + L +
                 ",\"peer\":\"4\",\"dir\":\"wr\"},\"values\":[0,5.12e+07],\"timestamps\":[" + T1 +
                 "," + T3 + "]}\n");
   out.clear();
@@ -378,7 +380,7 @@ void TestRecordingFile() {
   const FileHeader h = MakeHeader(g, "n06-21", "exp42", 2000000);
   std::vector<Record> recs = {MakeRecord(1, 2, 3, 4), MakeRecord(5, 6, 7, 8),
                               MakeRecord(9, 10, 11, 12)};
-  const std::string path = (t.path / "xgmi_gpu3.bin").string();
+  const std::string path = (t.path / "hsl_gpu3.bin").string();
   {
     std::ofstream f(path, std::ios::binary);
     f.write(reinterpret_cast<const char*>(&h), sizeof(h));
@@ -463,7 +465,7 @@ void TestVmCalls() {
   CHECK(ParseUrl(vm.url(), &u, &err));
   CHECK(VmHealthy(u, &err));
   CHECK(VmHasSeries(u, "e", "h", &err) == 0);
-  vm.series_body = R"({"status":"success","data":[{"__name__":"xgmi_interval_seconds"}]})";
+  vm.series_body = R"({"status":"success","data":[{"__name__":"hsl_interval_seconds"}]})";
   CHECK(VmHasSeries(u, "e", "h", &err) == 1);
   {  // must look at all time: VictoriaMetrics' default window is only the last few minutes
     const std::string path = vm.requests().back().path;
@@ -477,7 +479,7 @@ void TestVmCalls() {
   const auto reqs = vm.requests();
   CHECK(reqs.back().method == "POST" &&
         reqs.back().path.find(
-            "delete_series?match[]=%7B__name__%3D~%22xgmi_.%2A%22%2Cexperiment%3D%22e%22") !=
+            "delete_series?match[]=%7B__name__%3D~%22hsl_.%2A%22%2Cexperiment%3D%22e%22") !=
             std::string::npos);
   vm.import_status = 400;
   CHECK(!VmImport(u, "x\n", 2000, 0, &err) && err.find("HTTP 400") != std::string::npos);
@@ -523,7 +525,7 @@ void TestImport() {
         MakeRecord(1000000000000000000ull + i * 2000000, 1000 + i * 200000, i * 10, i * 20));
   fs::create_directories(t.path / "e1" / "h1");
   {
-    std::ofstream f(t.path / "e1" / "h1" / "xgmi_gpu0.bin", std::ios::binary);
+    std::ofstream f(t.path / "e1" / "h1" / "hsl_gpu0.bin", std::ios::binary);
     f.write(reinterpret_cast<const char*>(&h), sizeof(h));
     f.write(reinterpret_cast<const char*>(recs.data()), recs.size() * sizeof(Record));
   }
@@ -539,7 +541,7 @@ void TestImport() {
   CHECK(RunImport(o) == 0);
   CHECK(vm.imported() == expect);  // same points as the live push would write
 
-  vm.series_body = R"({"status":"success","data":[{"__name__":"xgmi_interval_seconds"}]})";
+  vm.series_body = R"({"status":"success","data":[{"__name__":"hsl_interval_seconds"}]})";
   CHECK(RunImport(o) == 1);  // data present, no --replace
   o.replace = true;
   CHECK(RunImport(o) == 0);
@@ -548,7 +550,7 @@ void TestImport() {
   CHECK(deleted);
 
   // files of the first version are named gpu<N>.bin
-  fs::rename(t.path / "e1" / "h1" / "xgmi_gpu0.bin", t.path / "e1" / "h1" / "gpu0.bin");
+  fs::rename(t.path / "e1" / "h1" / "hsl_gpu0.bin", t.path / "e1" / "h1" / "gpu0.bin");
   FakeVm vm2;
   o.url = vm2.url();
   o.replace = false;
@@ -569,7 +571,7 @@ void TestRecordEndToEnd() {
   o.drm_root = (t.path / "drm").string();
   CHECK(RunRecord(o) == 0);
   const fs::path dir = t.path / "exp7" / "nodeA";
-  for (const char* f : {"xgmi_gpu0.bin", "xgmi_gpu1.bin"}) {
+  for (const char* f : {"hsl_gpu0.bin", "hsl_gpu1.bin"}) {
     FileHeader h;
     std::vector<Record> recs;
     size_t partial = 0;
@@ -581,11 +583,11 @@ void TestRecordEndToEnd() {
     if (!recs.empty())
       CHECK(recs[0].s.fw == 189831201677852ull && recs[0].t1_mono_ns >= recs[0].t0_mono_ns);
   }
-  const std::string meta = ReadFile((dir / "xgmi_meta.json").string());
+  const std::string meta = ReadFile((dir / "hsl_meta.json").string());
   CHECK(meta.find("\"tool\": \"" LINK_RECORDER "\"") != std::string::npos);
   CHECK(meta.find("\"status\": \"complete\"") != std::string::npos);
   CHECK(meta.find("\"peers\": {\"5\": 1}") != std::string::npos);
-  CHECK(fs::exists(dir / "xgmi.lock"));
+  CHECK(fs::exists(dir / "hsl.lock"));
   // A recording is never overwritten.
   CHECK(RunRecord(o) == 1);
   // A directory with files of another tool (ainic-netmon) is fine.
@@ -593,7 +595,7 @@ void TestRecordEndToEnd() {
   std::ofstream(t.path / "exp8" / "nodeA" / "nic_meta.json") << "{}";
   o.out = (t.path / "exp8" / "{host}").string();
   CHECK(RunRecord(o) == 0);
-  CHECK(fs::exists(t.path / "exp8" / "nodeA" / "xgmi_gpu0.bin") &&
+  CHECK(fs::exists(t.path / "exp8" / "nodeA" / "hsl_gpu0.bin") &&
         fs::exists(t.path / "exp8" / "nodeA" / "nic_meta.json"));
 }
 

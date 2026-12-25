@@ -65,7 +65,6 @@ option(BUILD_XLA_FFI_OPS "Whether to build mori xla ffi python bindings" OFF)
 option(BUILD_UMBP "Whether to build UMBP (Unified Memory/Bandwidth Pool)" OFF)
 option(BUILD_METRICS "Whether to build the Prometheus metrics server module" ON)
 option(BUILD_NETMON "Build ainic-netmon, the AINIC counter collector (tools/netmon)" ON)
-option(BUILD_XGMI_NETMON "Build the peer link bandwidth recorder" ON)
 # OFF builds RAS out: every RAS call in the subsystems compiles to a no-op, and nothing links
 # libmori_ras. ON builds the runtime in, still off until MORI_RAS_ENABLE=1.
 option(BUILD_RAS "Whether to build the MORI RAS runtime" OFF)
@@ -424,9 +423,9 @@ endif()
 if(BUILD_NETMON)
   add_subdirectory(tools/netmon)
 endif()
-# xgmi-netmon: the same, for the XGMI links (libc only, links no mori library).
-if(BUILD_XGMI_NETMON)
-  add_subdirectory(tools/xgmi_netmon)
+option(BUILD_HSL_NETMON "Build the peer link bandwidth recorder" ON)
+if(BUILD_HSL_NETMON)
+  add_subdirectory(tools/hsl_netmon)
 endif()
 
 if(BUILD_TESTS)

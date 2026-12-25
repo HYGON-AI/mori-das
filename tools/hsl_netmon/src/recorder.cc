@@ -219,7 +219,7 @@ struct Meta {
 bool WriteMeta(const std::string& dir, const Meta& m, const std::vector<Stream>& streams,
                std::string* err) {
   std::string j = "{\n";
-  j += "  \"tool\": \"" LINK_RECORDER "\",\n  \"version\": \"" XGMI_NETMON_VERSION "\",\n";
+  j += "  \"tool\": \"" LINK_RECORDER "\",\n  \"version\": \"" HSL_NETMON_VERSION "\",\n";
   j += "  \"status\": " + JsonString(m.status) + ",\n";
   j += "  \"host\": " + JsonString(m.host) + ",\n  \"experiment\": " + JsonString(m.experiment) +
        ",\n";
@@ -273,7 +273,7 @@ bool WriteMeta(const std::string& dir, const Meta& m, const std::vector<Stream>&
   j += "  \"cpu_user_s\": " + std::to_string(m.cpu_user_s) +
        ",\n  \"cpu_sys_s\": " + std::to_string(m.cpu_sys_s) + ",\n";
   j += "  \"error\": " + JsonString(m.error) + "\n}\n";
-  const std::string tmp = dir + "/xgmi_meta.json.tmp";
+  const std::string tmp = dir + "/hsl_meta.json.tmp";
   const int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
   if (fd < 0) {
     *err = tmp + ": " + std::strerror(errno);
@@ -282,7 +282,7 @@ bool WriteMeta(const std::string& dir, const Meta& m, const std::vector<Stream>&
   const bool ok = WriteAll(fd, j.data(), j.size(), err);
   close(fd);
   if (!ok) return false;
-  if (rename(tmp.c_str(), (dir + "/xgmi_meta.json").c_str()) != 0) {
+  if (rename(tmp.c_str(), (dir + "/hsl_meta.json").c_str()) != 0) {
     *err = std::string("rename recording metadata: ") + std::strerror(errno);
     return false;
   }
@@ -295,7 +295,7 @@ std::string Hostname() {
   return h;
 }
 
-// mkdir -p; the leaf may hold files of other tools (ainic-netmon's nic_*), but no xgmi_* file
+// mkdir -p; the leaf may hold files of other tools (ainic-netmon's nic_*), but no hsl_* file
 // (a recording is never overwritten).
 bool PrepareDir(const std::string& dir, std::string* err) {
   for (size_t i = 1; i <= dir.size(); ++i) {
@@ -308,7 +308,7 @@ bool PrepareDir(const std::string& dir, std::string* err) {
   }
   if (DIR* d = opendir(dir.c_str())) {
     while (dirent* e = readdir(d)) {
-      if (std::strncmp(e->d_name, "xgmi", 4) == 0) {
+      if (std::strncmp(e->d_name, "hsl", 3) == 0) {
         closedir(d);
         *err = dir + " has link recorder files already (a recording is never overwritten)";
         return false;
@@ -390,7 +390,7 @@ int RunRecord(const RecordOptions& opt) {
   }
 
   const int lock =
-      open((dir + "/xgmi.lock").c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+      open((dir + "/hsl.lock").c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
   if (lock < 0) {
     std::fprintf(stderr, "error: cannot lock recording directory %s: %s\n", dir.c_str(),
                  std::strerror(errno));
@@ -405,7 +405,7 @@ int RunRecord(const RecordOptions& opt) {
   for (size_t i = 0; i < gpus.size(); ++i) {
     Stream& s = streams[i];
     s.gpu = gpus[i];
-    s.file = "xgmi_gpu" + std::to_string(s.gpu.idx) + ".bin";
+    s.file = "hsl_gpu" + std::to_string(s.gpu.idx) + ".bin";
     s.sys_fd = open(s.gpu.metrics_path.c_str(), O_RDONLY | O_CLOEXEC);
     s.out_fd = open((dir + "/" + s.file).c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
     if (s.sys_fd < 0 || s.out_fd < 0) {

@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import List, Optional
 
 
-from .xgmi_netmon_entry import binary_path as _recorder_path
+from .hsl_netmon_entry import binary_path as _recorder_path
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent / "tools"
 
@@ -198,14 +198,14 @@ def _cmd_netmon(rest: List[str]) -> int:
     return netmon_entry.run(rest)
 
 
-def _cmd_xgmi_netmon(rest: List[str]) -> int:
-    """``mori xgmi-netmon ...``: the xgmi-netmon recorder (``--path`` prints its location)."""
-    from . import xgmi_netmon_entry
+def _cmd_hsl_netmon(rest: List[str]) -> int:
+    """``mori hsl-netmon ...``: the hsl-netmon recorder (``--path`` prints its location)."""
+    from . import hsl_netmon_entry
 
     if rest[:1] == ["--path"]:
-        print(xgmi_netmon_entry.binary_path())
+        print(hsl_netmon_entry.binary_path())
         return 0
-    return xgmi_netmon_entry.run(rest)
+    return hsl_netmon_entry.run(rest)
 
 
 def _cmd_netmon_report(rest: List[str]) -> int:
@@ -251,7 +251,7 @@ _COMMANDS = {
         "import netmon recordings into VictoriaMetrics (same as `ainic-netmon-import`)",
     ),
     _RECORDER: (
-        _cmd_xgmi_netmon,
+        _cmd_hsl_netmon,
         f"Peer link bandwidth recorder (same as `{_RECORDER}`)",
     ),
     "version": (_cmd_version, "print mori version"),
@@ -290,8 +290,6 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     cmd, *rest = args
-    if cmd in ("xgmi-netmon", "hsl-netmon"):
-        cmd = _RECORDER
     entry = _COMMANDS.get(cmd)
     if entry is None:
         print(f"mori: unknown command '{cmd}'\n", file=sys.stderr)

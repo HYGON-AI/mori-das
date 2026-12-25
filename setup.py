@@ -741,7 +741,26 @@ class CMakeBuild(build_ext):
         tag from the installed torch; hand-rolling those is what we are avoiding."""
         from torch.utils.cpp_extension import BuildExtension
 
-        cmd = BuildExtension(self.distribution)
+        class DtkBuildExtension(BuildExtension):
+            def build_extensions(self):
+                # The native linker writes directly to inherited file descriptors.
+                # Filter only its output, leaving torch's compiler and argv intact.
+                spawn = self.compiler.spawn
+
+                def spawn_with_link_log(argv, **kwargs):
+                    if "-lamdhip64" not in argv or self.dry_run:
+                        return spawn(argv, **kwargs)
+                    logging.info("%s", _display_build_line(" ".join(map(str, argv))))
+                    _build_command(argv, **kwargs)
+
+                self.compiler.spawn = spawn_with_link_log
+                try:
+                    return super().build_extensions()
+                finally:
+                    self.compiler.spawn = spawn
+
+        command = DtkBuildExtension if _DTK_BUILD else BuildExtension
+        cmd = command(self.distribution)
         cmd.initialize_options()
         cmd.inplace = self.inplace
         cmd.build_lib = self.build_lib
@@ -864,7 +883,8 @@ class CMakeBuild(build_ext):
         build_tests = os.environ.get("BUILD_TESTS", "OFF")
         build_ras = "ON" if _env_flag("BUILD_RAS", "OFF") else "OFF"
         build_netmon = "ON" if _env_flag("BUILD_NETMON", "ON") else "OFF"
-        build_xgmi_netmon = "ON" if _env_flag("BUILD_XGMI_NETMON", "ON") else "OFF"
+        link_option = "BUILD_HSL_NETMON"
+        build_link_netmon = "ON" if _env_flag(link_option, "ON") else "OFF"
         build_umbp = "ON" if build_umbp_enabled else "OFF"
         build_umbp_spdk = "ON" if build_umbp_spdk_enabled else "OFF"
         use_redis_backend = os.environ.get("USE_REDIS_BACKEND", "OFF")
@@ -927,7 +947,7 @@ class CMakeBuild(build_ext):
             f"-DBUILD_TESTS={build_tests}",
             f"-DBUILD_RAS={build_ras}",
             f"-DBUILD_NETMON={build_netmon}",
-            f"-DBUILD_XGMI_NETMON={build_xgmi_netmon}",
+            f"-D{link_option}={build_link_netmon}",
             f"-DBUILD_UMBP={build_umbp}",
             f"-DUSE_REDIS_BACKEND={use_redis_backend}",
             f"-DUSE_SPDK={build_umbp_spdk}",
@@ -1071,26 +1091,22 @@ class CMakeBuild(build_ext):
                 if stale.exists():
                     stale.unlink()
 
-        # Package only the native recorder. Both command aliases launch it.
-        recorder = "hsl-netmon" if _detect_hip_sdk_kind() == "dtk" else "xgmi-netmon"
-        xgmi_src = build_dir / "tools/xgmi_netmon" / recorder
-        xgmi_dst = root_dir / "python/mori/bin" / recorder
-        for other in {"hsl-netmon", "xgmi-netmon"} - {recorder}:
-            (xgmi_dst.parent / other).unlink(missing_ok=True)
-            (build_lib / "mori/bin" / other).unlink(missing_ok=True)
-        if build_xgmi_netmon == "ON":
-            if not xgmi_src.exists():
+        recorder = "hsl-netmon"
+        recorder_src = build_dir / "tools/hsl_netmon" / recorder
+        recorder_dst = root_dir / "python/mori/bin" / recorder
+        if build_link_netmon == "ON":
+            if not recorder_src.exists():
                 raise RuntimeError(
                     f"The requested {recorder} executable was not built; refusing to "
                     "produce a wheel without the link recorder (disable it to "
                     "leave it out)"
                 )
-            xgmi_dst.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(xgmi_src, xgmi_dst)
-            os.chmod(xgmi_dst, 0o755)
+            recorder_dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(recorder_src, recorder_dst)
+            os.chmod(recorder_dst, 0o755)
         else:
-            # Also drop a copy staged by an earlier BUILD_XGMI_NETMON=ON build in build_lib.
-            for stale in (xgmi_dst, build_lib / "mori/bin" / recorder):
+            # Also drop a copy staged by an earlier recorder build in build_lib.
+            for stale in (recorder_dst, build_lib / "mori/bin" / recorder):
                 if stale.exists():
                     stale.unlink()
 
@@ -1366,7 +1382,6 @@ mori_package_data = [
     "umbp_standalone_server",
     "bin/ainic-netmon",  # optional: absent when BUILD_NETMON=OFF
     "bin/hsl-netmon",
-    "bin/xgmi-netmon",  # optional: absent when BUILD_XGMI_NETMON=OFF
     "_jit-sources/include/**/*.hpp",
     "_jit-sources/include/**/*.h",
     "_jit-sources/include/**/*.cuh",

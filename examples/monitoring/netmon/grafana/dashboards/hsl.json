@@ -1,8 +1,8 @@
 {
-  "uid": "xgmi-netmon",
+  "uid": "hsl-netmon",
   "title": "hsl-netmon",
   "tags": [
-    "xgmi"
+    "hsl"
   ],
   "editable": true,
   "schemaVersion": 41,
@@ -33,8 +33,8 @@
         },
         "refresh": 2,
         "sort": 0,
-        "query": "label_values(xgmi_interval_seconds, experiment)",
-        "definition": "label_values(xgmi_interval_seconds, experiment)"
+        "query": "label_values(hsl_interval_seconds, experiment)",
+        "definition": "label_values(hsl_interval_seconds, experiment)"
       },
       {
         "name": "host",
@@ -44,8 +44,8 @@
           "type": "prometheus",
           "uid": "netmon-vm"
         },
-        "query": "label_values(xgmi_interval_seconds{experiment=\"$experiment\"}, host)",
-        "definition": "label_values(xgmi_interval_seconds{experiment=\"$experiment\"}, host)",
+        "query": "label_values(hsl_interval_seconds{experiment=\"$experiment\"}, host)",
+        "definition": "label_values(hsl_interval_seconds{experiment=\"$experiment\"}, host)",
         "refresh": 2,
         "sort": 3
       },
@@ -57,8 +57,8 @@
           "type": "prometheus",
           "uid": "netmon-vm"
         },
-        "query": "label_values(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}, gpu)",
-        "definition": "label_values(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}, gpu)",
+        "query": "label_values(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}, gpu)",
+        "definition": "label_values(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}, gpu)",
         "refresh": 2,
         "sort": 3,
         "multi": true,
@@ -177,7 +177,7 @@
           "instant": true,
           "range": false,
           "format": "time_series",
-          "expr": "sum(sum by (gpu) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))))"
+          "expr": "sum(sum by (gpu) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))))"
         }
       ],
       "fieldConfig": {
@@ -244,7 +244,7 @@
           "instant": true,
           "range": false,
           "format": "time_series",
-          "expr": "sum(sum by (gpu) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms])))) / (sum(max by (gpu) (label_value(last_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[${avg_window}ms]), \"link_max_bytes_per_second\") * label_value(last_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[${avg_window}ms]), \"links\"))) > 0)"
+          "expr": "sum(sum by (gpu) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms])))) / (sum(max by (gpu) (label_value(last_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[${avg_window}ms]), \"link_max_bytes_per_second\") * label_value(last_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[${avg_window}ms]), \"links\"))) > 0)"
         }
       ],
       "fieldConfig": {
@@ -327,7 +327,7 @@
           "instant": true,
           "range": false,
           "format": "time_series",
-          "expr": "topk(1, sum by (gpu) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))))",
+          "expr": "topk(1, sum by (gpu) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))))",
           "legendFormat": "GPU{{gpu}}"
         }
       ],
@@ -395,7 +395,7 @@
           "instant": true,
           "range": false,
           "format": "time_series",
-          "expr": "topk(1, sum by (gpu) (label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",peer=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"gpu\", \"$1\", \"peer\", \"(.*)\")))",
+          "expr": "topk(1, sum by (gpu) (label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",peer=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"gpu\", \"$1\", \"peer\", \"(.*)\")))",
           "legendFormat": "GPU{{gpu}}"
         }
       ],
@@ -463,7 +463,7 @@
           "instant": true,
           "range": false,
           "format": "time_series",
-          "expr": "(now() - max(tlast_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[1h]))) or (now() - max(tlast_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[${__range_ms}ms])))"
+          "expr": "(now() - max(tlast_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[1h]))) or (now() - max(tlast_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[${__range_ms}ms])))"
         }
       ],
       "fieldConfig": {
@@ -552,7 +552,7 @@
           "instant": true,
           "range": false,
           "format": "table",
-          "expr": "label_replace(sum by (gpu) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
+          "expr": "label_replace(sum by (gpu) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
         },
         {
           "refId": "B",
@@ -563,7 +563,7 @@
           "instant": true,
           "range": false,
           "format": "table",
-          "expr": "label_replace(sum by (gpu) (label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",peer=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"gpu\", \"$1\", \"peer\", \"(.*)\")), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
+          "expr": "label_replace(sum by (gpu) (label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",peer=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"gpu\", \"$1\", \"peer\", \"(.*)\")), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
         },
         {
           "refId": "D",
@@ -574,7 +574,7 @@
           "instant": true,
           "range": false,
           "format": "table",
-          "expr": "label_replace(sum by (gpu) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))) / on (gpu) (max by (gpu) (label_value(last_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]), \"link_max_bytes_per_second\") * label_value(last_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]), \"links\")) > 0), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
+          "expr": "label_replace(sum by (gpu) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))) / on (gpu) (max by (gpu) (label_value(last_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]), \"link_max_bytes_per_second\") * label_value(last_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]), \"links\")) > 0), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
         },
         {
           "refId": "E",
@@ -585,7 +585,7 @@
           "instant": true,
           "range": false,
           "format": "table",
-          "expr": "label_replace(sum by (gpu) (label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",peer=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"gpu\", \"$1\", \"peer\", \"(.*)\")) / on (gpu) (max by (gpu) (label_value(last_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]), \"link_max_bytes_per_second\") * label_value(last_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]), \"links\")) > 0), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
+          "expr": "label_replace(sum by (gpu) (label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",peer=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"gpu\", \"$1\", \"peer\", \"(.*)\")) / on (gpu) (max by (gpu) (label_value(last_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]), \"link_max_bytes_per_second\") * label_value(last_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]), \"links\")) > 0), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
         },
         {
           "refId": "G",
@@ -596,7 +596,7 @@
           "instant": true,
           "range": false,
           "format": "table",
-          "expr": "label_replace(sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[${avg_window}ms])) / (${avg_window} / 1000), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
+          "expr": "label_replace(sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[${avg_window}ms])) / (${avg_window} / 1000), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
         },
         {
           "refId": "F",
@@ -609,7 +609,7 @@
           "format": "time_series",
           "interval": "$resolution",
           "legendFormat": "GPU{{gpu}}",
-          "expr": "label_replace(sum by (gpu) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[$__interval])) / sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[$__interval])), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
+          "expr": "label_replace(sum by (gpu) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[$__interval])) / sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[$__interval])), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
         }
       ],
       "transformations": [
@@ -915,7 +915,7 @@
             "type": "prometheus",
             "uid": "netmon-vm"
           },
-          "expr": "sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))",
+          "expr": "sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))",
           "instant": true,
           "range": false,
           "format": "table"
@@ -1043,7 +1043,7 @@
           "instant": true,
           "range": false,
           "format": "table",
-          "expr": "label_replace((label_replace(sum by (gpu) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"dir\", \"sent\", \"\", \"\")) or (sum by (gpu, dir) (label_replace(label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",peer=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"gpu\", \"$1\", \"peer\", \"(.*)\"), \"dir\", \"received\", \"\", \"\"))), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
+          "expr": "label_replace((label_replace(sum by (gpu) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"dir\", \"sent\", \"\", \"\")) or (sum by (gpu, dir) (label_replace(label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",peer=~\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\"}[${avg_window}ms]))), \"gpu\", \"$1\", \"peer\", \"(.*)\"), \"dir\", \"received\", \"\", \"\"))), \"gpu\", \"GPU$1\", \"gpu\", \"(.*)\")"
         }
       ],
       "transformations": [
@@ -1250,7 +1250,7 @@
             "uid": "netmon-vm"
           },
           "legendFormat": "GPU{{gpu}} → GPU{{peer}}",
-          "expr": "sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[$__interval])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[$__interval]))",
+          "expr": "sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[$__interval])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[$__interval]))",
           "interval": "$resolution"
         },
         {
@@ -1264,7 +1264,7 @@
           "format": "time_series",
           "interval": "$resolution",
           "legendFormat": "link max (one link, one direction)",
-          "expr": "max(label_value(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}, \"link_max_bytes_per_second\"))"
+          "expr": "max(label_value(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}, \"link_max_bytes_per_second\"))"
         }
       ]
     },
@@ -1357,7 +1357,7 @@
         {
           "refId": "A",
           "legendFormat": "GPU{{gpu}}",
-          "expr": "sum by (gpu) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[$__interval])) / sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[$__interval]))",
+          "expr": "sum by (gpu) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\",dir=\"wr\"}[$__interval])) / sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[$__interval]))",
           "datasource": {
             "type": "prometheus",
             "uid": "netmon-vm"
@@ -1375,7 +1375,7 @@
           "format": "time_series",
           "interval": "$resolution",
           "legendFormat": "GPU capacity (links x link max)",
-          "expr": "max(label_value(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}, \"link_max_bytes_per_second\") * label_value(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}, \"links\"))"
+          "expr": "max(label_value(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}, \"link_max_bytes_per_second\") * label_value(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}, \"links\"))"
         }
       ]
     },
@@ -1511,7 +1511,7 @@
         {
           "refId": "A",
           "legendFormat": "→ GPU{{peer}}",
-          "expr": "sum by (peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[$__interval])) / on () group_left sum(sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}[$__interval]))",
+          "expr": "sum by (peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[$__interval])) / on () group_left sum(sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}[$__interval]))",
           "datasource": {
             "type": "prometheus",
             "uid": "netmon-vm"
@@ -1521,7 +1521,7 @@
         {
           "refId": "B",
           "legendFormat": "peak (one 2 ms interval, any link)",
-          "expr": "max(max_over_time(xgmi_rate_bytes_per_second{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[$__interval]))",
+          "expr": "max(max_over_time(hsl_rate_bytes_per_second{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[$__interval]))",
           "datasource": {
             "type": "prometheus",
             "uid": "netmon-vm"
@@ -1539,7 +1539,7 @@
           "format": "time_series",
           "interval": "$resolution",
           "legendFormat": "link max (one link, one direction)",
-          "expr": "max(label_value(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}, \"link_max_bytes_per_second\"))"
+          "expr": "max(label_value(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}, \"link_max_bytes_per_second\"))"
         }
       ]
     },
@@ -1568,7 +1568,7 @@
           "instant": true,
           "range": false,
           "format": "table",
-          "expr": "label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}[${avg_window}ms]))), \"peer\", \"GPU$1\", \"peer\", \"(.*)\")"
+          "expr": "label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}[${avg_window}ms]))), \"peer\", \"GPU$1\", \"peer\", \"(.*)\")"
         },
         {
           "refId": "B",
@@ -1579,7 +1579,7 @@
           "instant": true,
           "range": false,
           "format": "table",
-          "expr": "label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}[${avg_window}ms]))) / on () group_left () (max(label_value(last_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}[${avg_window}ms]), \"link_max_bytes_per_second\")) > 0), \"peer\", \"GPU$1\", \"peer\", \"(.*)\")"
+          "expr": "label_replace(sum by (peer) (sum by (gpu, peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[${avg_window}ms])) / on (gpu) group_left sum by (gpu) (sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}[${avg_window}ms]))) / on () group_left () (max(label_value(last_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}[${avg_window}ms]), \"link_max_bytes_per_second\")) > 0), \"peer\", \"GPU$1\", \"peer\", \"(.*)\")"
         },
         {
           "refId": "C",
@@ -1590,7 +1590,7 @@
           "instant": true,
           "range": false,
           "format": "table",
-          "expr": "label_replace(max by (peer) (max_over_time(xgmi_rate_bytes_per_second{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[${avg_window}ms])), \"peer\", \"GPU$1\", \"peer\", \"(.*)\")"
+          "expr": "label_replace(max by (peer) (max_over_time(hsl_rate_bytes_per_second{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[${avg_window}ms])), \"peer\", \"GPU$1\", \"peer\", \"(.*)\")"
         },
         {
           "refId": "D",
@@ -1603,7 +1603,7 @@
           "format": "time_series",
           "interval": "$resolution",
           "legendFormat": "{{peer}}",
-          "expr": "label_replace(sum by (peer) (sum_over_time(xgmi_bytes{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[$__interval])) / on () group_left sum(sum_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}[$__interval])), \"peer\", \"GPU$1\", \"peer\", \"(.*)\")"
+          "expr": "label_replace(sum by (peer) (sum_over_time(hsl_bytes{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\",dir=\"wr\"}[$__interval])) / on () group_left sum(sum_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=\"$gpu\"}[$__interval])), \"peer\", \"GPU$1\", \"peer\", \"(.*)\")"
         }
       ],
       "transformations": [
@@ -1861,7 +1861,7 @@
             {
               "refId": "A",
               "legendFormat": "GPU{{gpu}}",
-              "expr": "max by (gpu) (max_over_time(xgmi_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[$__interval]))",
+              "expr": "max by (gpu) (max_over_time(hsl_interval_seconds{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[$__interval]))",
               "datasource": {
                 "type": "prometheus",
                 "uid": "netmon-vm"
@@ -1897,7 +1897,7 @@
           "instant": true,
           "range": false,
           "format": "time_series",
-          "expr": "topk(1, sum by (gpu) (avg_over_time(xgmi_pcie_inst{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[${avg_window}ms])) * 1e5)",
+          "expr": "topk(1, sum by (gpu) (avg_over_time(hsl_pcie_inst{experiment=\"$experiment\",host=\"$host\",gpu=~\"$gpu\"}[${avg_window}ms])) * 1e5)",
           "legendFormat": "GPU{{gpu}}"
         }
       ],
