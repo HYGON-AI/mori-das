@@ -19,7 +19,9 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+import logging
 import os
+import re
 import subprocess
 from pathlib import Path
 import shutil
@@ -28,6 +30,33 @@ import sys
 from setuptools import Extension, find_packages, setup
 from setuptools.command.build import build as _build
 from setuptools.command.build_ext import build_ext
+
+
+_DTK_BUILD = (Path(os.environ.get("ROCM_PATH") or os.environ.get("DTKROOT") or "/opt/dtk") / ".dtk_version").is_file()
+
+
+def _display_build_line(text: str) -> str:
+    # Map diagnostics only. Never edit argv, linker inputs or packaged paths.
+    text = re.sub("xgmi", "hsl", text, flags=re.IGNORECASE)
+    return re.sub("amd", "hcu", text, flags=re.IGNORECASE)
+
+
+def _display_build_record(record):
+    record.msg = _display_build_line(record.getMessage())
+    record.args = ()
+    return True
+
+
+def _build_command(cmd, **kwargs):
+    if not _DTK_BUILD:
+        return subprocess.check_call(cmd, **kwargs)
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs) as proc:
+        for line in proc.stdout:
+            print(_display_build_line(line.decode(errors="replace")), end="", flush=True)
+        status = proc.wait()
+    if status:
+        raise subprocess.CalledProcessError(status, [_display_build_line(str(arg)) for arg in cmd])
+    return status
 
 
 def _get_torch_cmake_prefix_path() -> str:
@@ -67,6 +96,10 @@ def _get_gpu_archs() -> str:
 
 class CMakeBuild(build_ext):
     def run(self) -> None:
+        # setuptools configures its log handlers after setup() is called.
+        if _DTK_BUILD:
+            for handler in logging.getLogger().handlers:
+                handler.addFilter(_display_build_record)
         try:
             subprocess.check_output(["cmake", "--version"])
         except OSError as exn:
@@ -99,7 +132,7 @@ class CMakeBuild(build_ext):
             _get_torch_cmake_prefix_path(),
             *os.environ.get("CMAKE_PREFIX_PATH", "").replace(os.pathsep, ";").split(";"),
         ]
-        subprocess.check_call(
+        _build_command(
             [
                 "cmake",
                 "-DUSE_ROCM=ON",
@@ -123,7 +156,7 @@ class CMakeBuild(build_ext):
                 f"-DCMAKE_PREFIX_PATH={';'.join(p for p in prefix_paths if p)}",
             ]
         )
-        subprocess.check_call(
+        _build_command(
             ["cmake", "--build", ".", "-j",
              os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL", str(os.cpu_count() or 1))],
             cwd=str(build_dir),
@@ -159,7 +192,7 @@ class CMakeBuild(build_ext):
             if bc_script.exists():
                 bc_env = os.environ.copy()
                 bc_env["MORI_GPU_ARCHS"] = gpu_archs
-                subprocess.check_call(["bash", str(bc_script)], cwd=str(root_dir), env=bc_env)
+                _build_command(["bash", str(bc_script)], cwd=str(root_dir), env=bc_env)
             bc_path = root_dir / "lib" / "libmori_shmem_device.bc"
             if bc_path.exists():
                 ir_dir = root_dir / "python" / "mori" / "ir"

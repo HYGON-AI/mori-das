@@ -19,7 +19,10 @@ import tempfile
 import torch
 import torch.distributed as dist
 
-_hip = ctypes.CDLL("libamdhip64.so")
+try:
+    _hip = ctypes.CDLL("libamdhip64.so")
+except OSError:
+    raise RuntimeError("Cannot load the HIP runtime") from None
 
 
 def _check(err, msg=""):

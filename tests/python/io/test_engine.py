@@ -163,7 +163,7 @@ def test_rdmabackend_auto_creates_xgmi_backend_for_gpu_mem():
         host="127.0.0.1",
         port=get_free_port(),
     )
-    engine = IOEngine(key="auto_xgmi_engine", config=config)
+    engine = IOEngine(key="auto_peer_link_engine", config=config)
     engine.create_backend(BackendType.RDMA)
 
     tensor = torch.ones((1024,), device=torch.device("cuda", 0), dtype=torch.float32)
@@ -180,7 +180,7 @@ def test_rdmabackend_auto_xgmi_can_be_disabled(monkeypatch):
         host="127.0.0.1",
         port=get_free_port(),
     )
-    engine = IOEngine(key="auto_xgmi_disabled_engine", config=config)
+    engine = IOEngine(key="auto_peer_link_disabled_engine", config=config)
     engine.create_backend(BackendType.RDMA)
 
     tensor = torch.ones((1024,), device=torch.device("cuda", 0), dtype=torch.float32)
@@ -196,7 +196,7 @@ def test_intra_node_prefers_xgmi_after_rdma_creation():
         host="127.0.0.1",
         port=get_free_port(),
     )
-    engine = IOEngine(key="auto_xgmi_route_engine", config=config)
+    engine = IOEngine(key="auto_peer_link_route_engine", config=config)
     engine.create_backend(BackendType.RDMA)
 
     src = torch.arange(0, 4096, dtype=torch.float32, device=torch.device("cuda", 0))
@@ -511,7 +511,7 @@ def test_no_backend():
 def xgmi_engine():
     set_log_level("info")
     config = IOEngineConfig(host="", port=0)
-    engine = IOEngine(key="xgmi_engine", config=config)
+    engine = IOEngine(key="peer_link_engine", config=config)
     xgmi_config = XgmiBackendConfig(num_streams=64, num_events=64)
     engine.create_backend(BackendType.XGMI, xgmi_config)
     yield engine
@@ -618,8 +618,8 @@ def test_xgmi_cross_engine_transfer():
     set_log_level("info")
 
     config = IOEngineConfig(host="", port=0)
-    engine_a = IOEngine(key="xgmi_engine_a", config=config)
-    engine_b = IOEngine(key="xgmi_engine_b", config=config)
+    engine_a = IOEngine(key="peer_link_engine_a", config=config)
+    engine_b = IOEngine(key="peer_link_engine_b", config=config)
 
     xgmi_config = XgmiBackendConfig(num_streams=64, num_events=64)
     engine_a.create_backend(BackendType.XGMI, xgmi_config)
@@ -636,10 +636,10 @@ def test_xgmi_cross_engine_transfer():
 
     assert any(
         b != 0 for b in src_mem.ipc_handle
-    ), "IPC handle should be filled by XGMI backend"
+    ), "IPC handle should be filled by the peer backend"
     assert any(
         b != 0 for b in dst_mem.ipc_handle
-    ), "IPC handle should be filled by XGMI backend"
+    ), "IPC handle should be filled by the peer backend"
 
     src_mem_packed = src_mem.pack()
     dst_mem_packed = dst_mem.pack()

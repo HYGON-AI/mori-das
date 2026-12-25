@@ -64,7 +64,8 @@ MEMORY_BC="${BC_DIR}/memory-hip-amdgcn-amd-amdhsa-${GPU_ARCH}.bc"
 
 for f in "$WRAPPER_BC" "$INIT_BC" "$MEMORY_BC"; do
     if [ ! -f "$f" ]; then
-        echo "Error: BC file not found: $f"
+        unit=${f##*/}
+        echo "Error: Missing bitcode for ${unit%%-hip-*} on $GPU_ARCH in $BC_DIR"
         echo ""
         echo "Make sure mori was built with:"
         echo "  BUILD_SHMEM_DEVICE_WRAPPER=ON pip install . --no-build-isolation"

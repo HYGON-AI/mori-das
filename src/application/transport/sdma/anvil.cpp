@@ -337,6 +337,11 @@ int AnvilLib::getOamId(int deviceId) {
 int AnvilLib::getSdmaEngineId(int srcDeviceId, int dstDeviceId) {
   int srcOamId = getOamId(srcDeviceId);
   int dstOamId = getOamId(dstDeviceId);
+  const int numOam = static_cast<int>(mi300xOamMap.size());
+  if (srcOamId < 0 || srcOamId >= numOam || dstOamId < 0 || dstOamId >= numOam) {
+    throw std::runtime_error("SDMA: peer link physical ID " + std::to_string(srcOamId) + " or " +
+                             std::to_string(dstOamId) + " is outside the OAM table");
+  }
 
   // Use even engines only
   return mi300xOamMap[srcOamId][dstOamId] * 2;

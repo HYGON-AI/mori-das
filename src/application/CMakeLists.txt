@@ -22,6 +22,9 @@ list(APPEND CMAKE_PREFIX_PATH ${TORCH_CMAKE_DIR})
 message(STATUS "Found LibTorch CMake Path: ${CMAKE_PREFIX_PATH}")
 
 find_package(Torch REQUIRED)
+if(USE_ROCM)
+  mori_fix_miopen_rt()
+endif()
 
 add_library(
   mori_application SHARED

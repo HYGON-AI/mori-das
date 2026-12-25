@@ -19,6 +19,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
+#include "mori/utils/link_label.hpp"
 #include "mori/io/engine.hpp"
 
 #include <hip/hip_runtime.h>
@@ -142,17 +143,17 @@ bool IOEngine::SupportsXgmiBackendByP2P() const {
   int numDevices = 0;
   hipError_t err = hipGetDeviceCount(&numDevices);
   if (err != hipSuccess) {
-    MORI_IO_WARN("XGMI probe skipped: hipGetDeviceCount failed: {}", hipGetErrorString(err));
+    MORI_IO_WARN(MORI_LINK_NAME " probe skipped: hipGetDeviceCount failed: {}", hipGetErrorString(err));
     return false;
   }
 
   if (numDevices <= 0) {
-    MORI_IO_INFO("XGMI probe skipped: no GPU device found");
+    MORI_IO_INFO(MORI_LINK_NAME " probe skipped: no GPU device found");
     return false;
   }
 
   if (numDevices == 1) {
-    MORI_IO_INFO("XGMI probe succeeded with single GPU device");
+    MORI_IO_INFO(MORI_LINK_NAME " probe succeeded with single GPU device");
     return true;
   }
 
@@ -162,28 +163,28 @@ bool IOEngine::SupportsXgmiBackendByP2P() const {
       int canAccess = 0;
       err = hipDeviceCanAccessPeer(&canAccess, src, dst);
       if (err != hipSuccess) {
-        MORI_IO_WARN("XGMI probe cannot query P2P from device {} to {}: {}", src, dst,
+        MORI_IO_WARN(MORI_LINK_NAME " probe cannot query P2P from device {} to {}: {}", src, dst,
                      hipGetErrorString(err));
         continue;
       }
       if (canAccess != 0) {
-        MORI_IO_INFO("XGMI probe succeeded: P2P is available between GPU {} and {}", src, dst);
+        MORI_IO_INFO(MORI_LINK_NAME " probe succeeded: P2P is available between GPU {} and {}", src, dst);
         return true;
       }
     }
   }
 
-  MORI_IO_INFO("XGMI probe skipped: no GPU peer access found");
+  MORI_IO_INFO(MORI_LINK_NAME " probe skipped: no GPU peer access found");
   return false;
 }
 
 void IOEngine::EnsureXgmiBackendCreatedIfSupported() {
   bool isAutoXgmiDisabled = false;
-  const char* disableAutoXgmi = std::getenv("MORI_DISABLE_AUTO_XGMI");
+  const char* disableAutoXgmi = mori::LinkEnv("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "MORI_DISABLE_AUTO_XGMI");
   if (disableAutoXgmi != nullptr) {
     isAutoXgmiDisabled = disableAutoXgmi[0] != '\0' && disableAutoXgmi[0] != '0';
     if (isAutoXgmiDisabled) {
-      MORI_IO_INFO("Auto XGMI creation is disabled by MORI_DISABLE_AUTO_XGMI");
+      MORI_IO_INFO("Auto " MORI_LINK_NAME " creation is disabled by MORI_DISABLE_AUTO_" MORI_LINK_NAME);
       return;
     }
   }
@@ -201,11 +202,11 @@ void IOEngine::EnsureXgmiBackendCreatedIfSupported() {
     auto backend = std::make_unique<XgmiBackend>(desc.key, config, xgmiConfig);
     backends.insert({BackendType::XGMI, std::move(backend)});
     InvalidateRouteCache();
-    MORI_IO_INFO("Auto-created XGMI backend after RDMA initialization");
+    MORI_IO_INFO("Auto-created " MORI_LINK_NAME " backend after RDMA initialization");
   } catch (const std::exception& e) {
-    MORI_IO_WARN("Auto-create XGMI backend failed: {}", e.what());
+    MORI_IO_WARN("Auto-create " MORI_LINK_NAME " backend failed: {}", e.what());
   } catch (...) {
-    MORI_IO_WARN("Auto-create XGMI backend failed due to unknown error");
+    MORI_IO_WARN("Auto-create " MORI_LINK_NAME " backend failed due to unknown error");
   }
 }
 

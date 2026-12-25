@@ -1,4 +1,7 @@
 find_package(Torch REQUIRED)
+if(USE_ROCM)
+  mori_fix_miopen_rt()
+endif()
 
 # You can set PYTHON_EXECUTABLE via command line: -DPYTHON_EXECUTABLE=/path/to/python
 if(NOT DEFINED PYTHON_EXECUTABLE)

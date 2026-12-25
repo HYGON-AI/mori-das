@@ -814,7 +814,7 @@ class EpDispatchCombineTestCase:
         field_names = [
             "Metrics",
             "RDMA Bandwidth (GB/s)",
-            "XGMI Bandwidth (GB/s)",
+            "HSL Bandwidth (GB/s)",
             "LL Bandwidth (GB/s)",
             "Latency (us)",
         ]

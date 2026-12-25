@@ -43,3 +43,18 @@ if(NOT CMAKE_HIP_COMPILER)
 endif()
 message(STATUS "MORI HIP compiler: ${CMAKE_HIP_COMPILER}")
 message(STATUS "MORI HIP targets: ${CMAKE_HIP_ARCHITECTURES}")
+
+# Some DTK MIOpen exports hard-code an unversioned librt.so that newer
+# glibc installations no longer provide. Let the linker resolve -lrt there.
+function(mori_fix_miopen_rt)
+  if(TARGET MIOpen)
+    get_target_property(_libs MIOpen INTERFACE_LINK_LIBRARIES)
+    foreach(_lib IN LISTS _libs)
+      if(_lib MATCHES "^/.*/librt[.]so$" AND NOT EXISTS "${_lib}")
+        list(REMOVE_ITEM _libs "${_lib}")
+        list(APPEND _libs rt)
+        set_property(TARGET MIOpen PROPERTY INTERFACE_LINK_LIBRARIES "${_libs}")
+      endif()
+    endforeach()
+  endif()
+endfunction()
