@@ -51,6 +51,7 @@
 
 #include "common.hpp"
 #include "mori/application/transport/sdma/anvil.hpp"
+#include "mori/utils/link_label.hpp"
 #include "sdma_bw_kernel.h"
 #include "utils.hpp"
 
@@ -251,7 +252,7 @@ void runExperiment(int srcDeviceId, const ExperimentParams& params) {
 
     if (params.verbose) {
       std::cout << "Copy Size: " << copySize << " bytes." << std::endl;
-      std::cout << "Transfer Size Per xGMI link: " << totalTransferSize << " bytes." << std::endl;
+      std::cout << "Transfer Size Per " MORI_LINK_NAME " link: " << totalTransferSize << " bytes." << std::endl;
     }
 
     // Clear destination buffers before verification

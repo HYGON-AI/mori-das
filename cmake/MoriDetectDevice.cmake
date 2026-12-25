@@ -116,9 +116,9 @@ function(_mori_detect_gpu_arch out_var)
     return()
   endif()
   if(DEFINED AMDGPU_TARGETS AND NOT AMDGPU_TARGETS STREQUAL "")
-    _mori_validate_dtk_archs("${AMDGPU_TARGETS}" "AMDGPU_TARGETS")
+    _mori_validate_dtk_archs("${AMDGPU_TARGETS}" "GPU target list")
     list(GET AMDGPU_TARGETS 0 _arch)
-    message(STATUS "Mori GPU arch: ${_arch} (from AMDGPU_TARGETS)")
+    message(STATUS "Mori GPU arch: ${_arch} (from HIP targets)")
     set(${out_var}
         "${_arch}"
         PARENT_SCOPE)
@@ -182,7 +182,7 @@ function(_mori_detect_gpu_arch out_var)
     foreach(_arch ${_MORI_SUPPORTED_ARCHS})
       string(FIND "$ENV{AMDGPU_TARGETS}" "${_arch}" _pos)
       if(NOT _pos EQUAL -1)
-        message(STATUS "Mori GPU arch: ${_arch} (from AMDGPU_TARGETS env)")
+        message(STATUS "Mori GPU arch: ${_arch} (from target environment)")
         set(${out_var}
             "${_arch}"
             PARENT_SCOPE)
@@ -192,7 +192,7 @@ function(_mori_detect_gpu_arch out_var)
   endif()
 
   message(WARNING "Mori: cannot detect GPU architecture. "
-                  "Set GPU_TARGETS, MORI_GPU_ARCHS, or AMDGPU_TARGETS.")
+                  "Set GPU_TARGETS or MORI_GPU_ARCHS.")
   set(${out_var}
       ""
       PARENT_SCOPE)

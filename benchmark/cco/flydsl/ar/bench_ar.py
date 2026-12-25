@@ -384,7 +384,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=0,
         help="grid for the SDMA reduce (0 = layout default). Separate from "
-        "--blocks because that kernel is local-HBM bound, not xGMI bound",
+        "--blocks because that kernel is local-HBM bound, not peer-link bound",
     )
     p.add_argument("--sdma-queues", type=int, default=8)
     p.add_argument(

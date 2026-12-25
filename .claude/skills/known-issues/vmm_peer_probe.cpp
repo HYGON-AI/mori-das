@@ -152,7 +152,7 @@ int main(int argc, char** argv) {
     printf("VERDICT: AFFECTED -- %.2f GB left VRAM when peer access was granted.\n", gb(lost));
     printf(
         "  The buffer was pinned into host system memory; peer \"writes\" now go to\n"
-        "  host DRAM over PCIe instead of to peer VRAM over XGMI.\n");
+        "  host DRAM over PCIe instead of to peer VRAM over the peer link.\n");
     printf("  Check: grep -E 'CONFIG_(PCI_P2PDMA|DMABUF_MOVE_NOTIFY)=' /boot/config-$(uname -r)\n");
     printf("  Both must be =y. See SKILL.md (Issue 1) for the fix.\n");
   } else {

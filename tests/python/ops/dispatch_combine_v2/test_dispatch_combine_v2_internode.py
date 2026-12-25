@@ -547,7 +547,7 @@ def _phase_stats(column):
     return column.min().item(), column.max().item(), column.mean(dim=1).mean().item()
 
 
-def _print_phase_table(title, rdma, xgmi, ll, latency):
+def _print_phase_table(title, rdma, hsl, ll, latency):
     from prettytable import PrettyTable
 
     table = PrettyTable()
@@ -555,7 +555,7 @@ def _print_phase_table(title, rdma, xgmi, ll, latency):
     table.field_names = [
         "Metrics",
         "RDMA Bandwidth (GB/s)",
-        "XGMI Bandwidth (GB/s)",
+        "HSL Bandwidth (GB/s)",
         "LL Bandwidth (GB/s)",
         "Latency (us)",
     ]
@@ -571,21 +571,21 @@ def _print_phase_table(title, rdma, xgmi, ll, latency):
             [
                 "Best",
                 rounded(rdma[1]),
-                rounded(xgmi[1]),
+                rounded(hsl[1]),
                 rounded(ll[1]),
                 rounded(latency[0]),
             ],
             [
                 "Worst",
                 rounded(rdma[0]),
-                rounded(xgmi[0]),
+                rounded(hsl[0]),
                 rounded(ll[0]),
                 rounded(latency[1]),
             ],
             [
                 "Average",
                 rounded(rdma[2]),
-                rounded(xgmi[2]),
+                rounded(hsl[2]),
                 rounded(ll[2]),
                 rounded(latency[2]),
             ],
@@ -613,7 +613,7 @@ def _report_tables(
     dispatch_rdma_bytes = rdma_tokens * cfg.hidden_dim * dispatch_elem_size
     combine_rdma_bytes = rdma_tokens * cfg.hidden_dim * combine_elem_size
     # LL packs a fixed slot per (token, expert) rather than only what routed, so
-    # its wire bytes exceed the payload by this factor. v1 scales the XGMI
+    # its wire bytes exceed the payload by this factor. v1 scales the HSL
     # column by it to get the LL column.
     ll_scale = num_tokens * cfg.num_experts_per_token / (total_recv + 1)
 
@@ -692,7 +692,7 @@ def _report_tables(
 
     for (
         name,
-        (rdma_column, xgmi_column, latency_column),
+        (rdma_column, hsl_column, latency_column),
         phase_dtype,
         phase_geometry,
         elem_size,
@@ -700,15 +700,15 @@ def _report_tables(
         ("Dispatch", (0, 1, 2), cfg.dispatch_dtype, geometry[0], dispatch_elem_size),
         ("Combine", (3, 4, 5), cfg.combine_dtype, geometry[1], combine_elem_size),
     ):
-        xgmi_stats = _phase_stats(gathered[:, :, xgmi_column])
+        hsl_stats = _phase_stats(gathered[:, :, hsl_column])
         _print_phase_table(
             f"{name} Performance ({str(phase_dtype).split('.')[-1]}) "
             f"block={phase_geometry[0]} warp={phase_geometry[2]} "
             f"rdma={phase_geometry[1]} "
             f"~{num_tokens * cfg.hidden_dim * elem_size / (1024 ** 2):.1f} MB/rank",
             _phase_stats(gathered[:, :, rdma_column]),
-            xgmi_stats,
-            tuple(stat * ll_scale for stat in xgmi_stats),
+            hsl_stats,
+            tuple(stat * ll_scale for stat in hsl_stats),
             _phase_stats(gathered[:, :, latency_column]),
         )
 

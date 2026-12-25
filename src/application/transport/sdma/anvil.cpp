@@ -28,6 +28,7 @@
  */
 
 #include "mori/application/transport/sdma/anvil.hpp"
+#include "mori/utils/link_label.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -550,22 +551,19 @@ AnvilLib& AnvilLib::getInstance() {
 
 int AnvilLib::getOamId(int node) {
   auto [locId, domain, valid] = locIdAndDomainForNode(node);
-  if (valid && locId == ~0u) {
-    throw std::runtime_error("SDMA: cannot read KFD node " + std::to_string(node) +
-                             " (a GPU this process cannot open) to find its xGMI id");
+  if (!valid || locId == ~0u || domain == ~0u) {
+    throw std::runtime_error("SDMA: PCI address unavailable for " MORI_LINK_NAME " KFD node " +
+                             std::to_string(node));
   }
-  uint32_t bus = (locId >> 8) & 0xFF, dev = (locId >> 3) & 0x1F, func = locId & 0x7;
-
-  char fpath[128];
-  std::snprintf(fpath, sizeof(fpath), "/sys/bus/pci/devices/%04x:%02x:%02x.%01x/xgmi_physical_id",
-                domain, bus, dev, func);
-  std::ifstream file(fpath);
-  if (!(valid && file.is_open())) {
-    throw std::runtime_error("Unable to open xGMI physical id file: " + std::string(fpath));
-  }
+  char bdf[32];
+  std::snprintf(bdf, sizeof(bdf), "%04x:%02x:%02x.%x", domain, (locId >> 8) & 0xff,
+                (locId >> 3) & 0x1f, locId & 7);
+  std::ifstream file(std::string("/sys/bus/pci/devices/") + bdf + "/xgmi_physical_id");
   int xgmi_physical_id;
   if (!(file >> xgmi_physical_id)) {
-    throw std::runtime_error("Failed to read xGMI physical id from file: " + std::string(fpath));
+    const std::string action = file.is_open() ? "read" : "open";
+    throw std::runtime_error("SDMA: cannot " + action + " " MORI_LINK_NAME " physical ID at PCI " +
+                             bdf + " (KFD node " + std::to_string(node) + ")");
   }
   return xgmi_physical_id;
 }
@@ -573,6 +571,11 @@ int AnvilLib::getOamId(int node) {
 int AnvilLib::getSdmaEngineId(int srcNode, int dstNode) {
   int srcOamId = getOamId(srcNode);
   int dstOamId = getOamId(dstNode);
+  const int numOam = static_cast<int>(mi300xOamMap.size());
+  if (srcOamId < 0 || srcOamId >= numOam || dstOamId < 0 || dstOamId >= numOam) {
+    throw std::runtime_error("SDMA: " MORI_LINK_NAME " physical ID " + std::to_string(srcOamId) + " or " +
+                             std::to_string(dstOamId) + " is outside the OAM table");
+  }
 
   // Use even engines only
   return mi300xOamMap[srcOamId][dstOamId] * 2;

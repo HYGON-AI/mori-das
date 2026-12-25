@@ -89,6 +89,7 @@
 
 #include "mori/application/bootstrap/socket_bootstrap.hpp"
 #include "mori/io/io.hpp"
+#include "mori/utils/link_label.hpp"
 
 using namespace mori::io;
 using Clock = std::chrono::steady_clock;
@@ -466,7 +467,8 @@ void PrintUsage(const char* argv0) {
       "\n"
       "Workload:\n"
       "  --op <write|read>        transfer direction (default: write)\n"
-      "  --backend <rdma|xgmi|fabric|ofi>  (default: rdma; fabric = UALink scale-up vPOD; ofi = "
+      "  --backend <rdma|" MORI_LINK_KEY
+      "|fabric|ofi>  (default: rdma; fabric = UALink scale-up vPOD; ofi = "
       "OpenFabrics Interfaces)\n"
       "  --buffer-size N          message size in bytes when not sweeping (default: 32768)\n"
       "  --transfer-batch-size N  transfers per iteration (default: 1)\n"
@@ -491,7 +493,8 @@ void PrintUsage(const char* argv0) {
       "  --target-mem-type T      overrides --mem-type on rank 1\n"
       "  --gpu N                  local device ordinal (default: 0); alias --src-gpu\n"
       "  --dst-gpu N              peer device ordinal; sets --target-dev-offset (dst - gpu),\n"
-      "                           and is the destination GPU under --xgmi-single-process\n"
+      "                           and is the destination GPU under --" MORI_LINK_KEY
+      "-single-process\n"
       "  --target-dev-offset N    target GPU = (gpu + offset) %% device count\n"
       "\n"
       "Multi-device (one process per GPU, initiator i <-> target i):\n"
@@ -511,16 +514,21 @@ void PrintUsage(const char* argv0) {
       "  --max-send-wr N          0 = backend default\n"
       "  --max-cqe-num N          0 = backend default\n"
       "  --max-msg-sge N          0 = backend default\n"
-      "\n"
-      "XGMI / FABRIC tuning:\n"
+      "\n" MORI_LINK_NAME
+      " / FABRIC tuning:\n"
       "  --num-streams N          (default: 64)\n"
       "  --num-events N           (default: 64)\n"
-      "  --xgmi-single-process    run both sides in ONE process over --src-gpu/--dst-gpu with\n"
-      "                           no rendezvous (Python's default XGMI mode). Without it the\n"
+      "  --" MORI_LINK_KEY
+      "-single-process    run both sides in ONE process over --src-gpu/--dst-gpu with\n"
+      "                           no rendezvous (Python's default " MORI_LINK_NAME
+      " mode). Without it the\n"
       "                           usual two-rank path runs, which is already Python's\n"
-      "                           --xgmi-multiprocess (distinct engine keys => HIP IPC).\n"
-      "  --xgmi-multiprocess      accepted for Python parity; this is the default, so it only\n"
-      "                           documents intent (rejected with --xgmi-single-process)\n"
+      "                           --" MORI_LINK_KEY
+      "-multiprocess (distinct engine keys => HIP IPC).\n"
+      "  --" MORI_LINK_KEY
+      "-multiprocess      accepted for Python parity; this is the default, so it only\n"
+      "                           documents intent (rejected with --" MORI_LINK_KEY
+      "-single-process)\n"
       "\n"
       "Other:\n"
       "  --skip-validate          skip the post-sweep checksum comparison\n"
@@ -560,9 +568,9 @@ Args ParseArgs(int argc, char** argv) {
       a.num_initiator_dev = std::stoi(next());
     else if (k == "--num-target-dev")
       a.num_target_dev = std::stoi(next());
-    else if (k == "--xgmi-single-process")
+    else if (k == "--xgmi-single-process" || k == "--hsl-single-process")
       a.xgmi_single_process = true;
-    else if (k == "--xgmi-multiprocess")
+    else if (k == "--xgmi-multiprocess" || k == "--hsl-multiprocess")
       a.xgmi_multiprocess = true;
     else if (k == "--op" || k == "--op-type")
       a.op = next();
@@ -645,9 +653,10 @@ void ValidateArgs(Args& a) {
   if (a.rank != 0 && a.rank != 1) {
     throw std::invalid_argument("--rank must be 0 (initiator) or 1 (target)");
   }
+  if (a.backend == "hsl") a.backend = "xgmi";
   if (a.backend != "rdma" && a.backend != "xgmi" && a.backend != "fabric" && a.backend != "ofi") {
-    throw std::invalid_argument("--backend must be rdma, xgmi, fabric or ofi (got " + a.backend +
-                                ")");
+    throw std::invalid_argument("--backend must be rdma, " MORI_LINK_KEY ", fabric or ofi (got " +
+                                a.backend + ")");
   }
   if (a.op != "read" && a.op != "write") {
     throw std::invalid_argument("--op must be read or write (got " + a.op + ")");
@@ -682,13 +691,16 @@ void ValidateArgs(Args& a) {
                                 std::to_string(a.num_target_dev) + ")");
   }
   if (a.xgmi_single_process && a.xgmi_multiprocess) {
-    throw std::invalid_argument("--xgmi-single-process and --xgmi-multiprocess are exclusive");
+    throw std::invalid_argument("--" MORI_LINK_KEY "-single-process and --" MORI_LINK_KEY
+                                "-multiprocess are exclusive");
   }
   if (a.xgmi_single_process && a.backend != "xgmi") {
-    throw std::invalid_argument("--xgmi-single-process requires --backend xgmi");
+    throw std::invalid_argument("--" MORI_LINK_KEY
+                                "-single-process requires --backend " MORI_LINK_KEY);
   }
   if (a.xgmi_single_process && a.num_initiator_dev != 1) {
-    throw std::invalid_argument("--xgmi-single-process runs one process; drop --num-*-dev");
+    throw std::invalid_argument("--" MORI_LINK_KEY
+                                "-single-process runs one process; drop --num-*-dev");
   }
   // Rejected rather than ignored: a two-node launcher that keeps --rank 1 on the
   // second node would otherwise run a full, independent GPU0->GPU1 benchmark on
@@ -696,8 +708,10 @@ void ValidateArgs(Args& a) {
   // between them -- a wrong answer that reads as a successful run.
   if (a.xgmi_single_process && a.rank != 0) {
     throw std::invalid_argument(
-        "--xgmi-single-process is a single-node, single-process mode; --rank 1 is meaningless "
-        "(drop --rank, or drop --xgmi-single-process for the two-rank XGMI path)");
+        "--" MORI_LINK_KEY
+        "-single-process is a single-node, single-process mode; --rank 1 is meaningless "
+        "(drop --rank, or drop --" MORI_LINK_KEY "-single-process for the two-rank " MORI_LINK_NAME
+        " path)");
   }
   // --dst-gpu is the Python spelling of a destination ordinal; the two-rank path
   // expresses the same thing as an offset, so fold one into the other rather than
@@ -1307,7 +1321,7 @@ int RunXgmiSingleProcess(const Args& a) {
   IOEngineConfig cfg;
   cfg.host = !a.self_ip.empty() ? a.self_ip : (!a.master_ip.empty() ? a.master_ip : "127.0.0.1");
   cfg.port = static_cast<uint16_t>(a.port + 1);
-  IOEngine engine("xgmi-benchmark", cfg);
+  IOEngine engine(MORI_LINK_KEY "-benchmark", cfg);
   CreateBackendFor(engine, a);
 
   // hipMalloc lands on the CURRENT device, so the device has to be switched
@@ -1328,7 +1342,7 @@ int RunXgmiSingleProcess(const Args& a) {
     FillPattern(dstBuf.Data(), bufBytes, 1);
   }
 
-  std::cout << "XGMI single-process: GPU" << src << " -> GPU" << dst << std::endl;
+  std::cout << MORI_LINK_NAME " single-process: GPU" << src << " -> GPU" << dst << std::endl;
   std::cout << "MsgSize(B)  Batch  Iters  AvgBW(GB/s)  AvgLat(us)  TotalDur(us)" << std::endl;
   const auto results = RunSweep(a, engine, srcBuf.Desc(), dstBuf.Desc(), plan, "");
 

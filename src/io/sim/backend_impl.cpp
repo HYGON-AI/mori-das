@@ -45,6 +45,7 @@
 #include "mori/io/logging.hpp"
 #include "mori/utils/env_utils.hpp"
 #include "mori/utils/flat_yaml.hpp"
+#include "mori/utils/link_label.hpp"
 #include "src/io/rdma/backend_impl.hpp"
 
 namespace mori {
@@ -70,7 +71,7 @@ std::optional<BackendType> ParseSimBackendType(const char* raw) {
   using mori::env::detail::EqualsIgnoreCase;
   if (EqualsIgnoreCase(raw, "rdma")) return BackendType::RDMA;
   if (EqualsIgnoreCase(raw, "tcp")) return BackendType::TCP;
-  if (EqualsIgnoreCase(raw, "xgmi")) return BackendType::XGMI;
+  if (EqualsIgnoreCase(raw, "xgmi") || EqualsIgnoreCase(raw, "hsl")) return BackendType::XGMI;
   return std::nullopt;
 }
 
@@ -179,7 +180,7 @@ BackendType ResolveBackendType(BackendType requested) {
 std::string BackendTypeName(BackendType type) {
   switch (type) {
     case BackendType::XGMI:
-      return "XGMI";
+      return MORI_LINK_NAME;
     case BackendType::RDMA:
       return "RDMA";
     case BackendType::TCP:
@@ -223,15 +224,16 @@ void AddToCatalog(Catalog& catalog, const std::vector<yaml::FlatMap>& entries,
     const std::string where = source + ": entry " + std::to_string(i + 1);
     yaml::CheckKeys(e, kCatalogKeys, where);
     std::string backend = yaml::GetString(e, "backend");
+    if (backend == "hsl") backend = "xgmi";
     if (backend != "rdma" && backend != "tcp" && backend != "xgmi") {
-      throw std::runtime_error(where + ": backend must be rdma, tcp or xgmi, got '" + backend +
-                               "'");
+      throw std::runtime_error(where + ": backend must be rdma, tcp or " MORI_LINK_KEY ", got '" +
+                               backend + "'");
     }
     const std::string key = HardwareKey(backend);
     const std::string otherKey = key == "gpu" ? "nic" : "gpu";
     if (e.count(otherKey)) {
-      throw std::runtime_error(where + ": a " + backend + " entry names a " + key + ", not a " +
-                               otherKey);
+      throw std::runtime_error(where + ": a " + (backend == "xgmi" ? MORI_LINK_KEY : backend) +
+                               " entry names a " + key + ", not a " + otherKey);
     }
     std::string hardware = yaml::GetString(e, key);
     if (hardware.empty()) throw std::runtime_error(where + ": missing " + key);
@@ -288,7 +290,9 @@ LinkProfile LoadLinkProfile(BackendType type) {
   }
   LinkProfile out;
 
-  std::string backend = BackendTypeName(type);
+  // Catalog and override keys must stay compatible with existing configurations.
+  const std::string configKey = type == BackendType::XGMI ? "XGMI" : BackendTypeName(type);
+  std::string backend = configKey;
   std::transform(backend.begin(), backend.end(), backend.begin(),
                  [](unsigned char c) { return std::tolower(c); });
   const std::string key = HardwareKey(backend);
@@ -311,11 +315,12 @@ LinkProfile LoadLinkProfile(BackendType type) {
       throw std::runtime_error(var + "=" + hardware + " is not in MORI_IO_SIM_CATALOG, which has " +
                                KnownHardware(catalog, key));
     }
-    out.source = "uncalibrated defaults: the catalog has no " + backend + " entry for " + key +
-                 " " + hardware;
+    out.source = "uncalibrated defaults: the catalog has no " +
+                 (type == BackendType::XGMI ? MORI_LINK_KEY : backend) + " entry for " + key + " " +
+                 hardware;
   }
 
-  const std::string prefix = "MORI_IO_SIM_" + BackendTypeName(type);
+  const std::string prefix = "MORI_IO_SIM_" + configKey;
   env::Override((prefix + "_BW_GBPS").c_str(), p.gbps, ParsePositiveDouble);
   env::Override((prefix + "_LATENCY_US").c_str(), p.latencyUs, ParseNonNegativeDouble);
   env::Override((prefix + "_SEGMENT_NS").c_str(), p.segmentNs, ParseNonNegativeDouble);

@@ -184,6 +184,10 @@ def _ext():
     except ImportError as exc:
         raise ImportError("mori.allocator requires torch") from exc
 
+    from ..jit.diagnostics import display_diagnostic
+
+    sdk = Path(os.environ.get("ROCM_PATH", "/opt/rocm"))
+    use_dtk = (sdk / ".dtk_version").is_file()
     prebuilt_error = None
     if os.environ.get("MORI_SYMM_FORCE_JIT", "0").strip() not in {"1", "ON", "on"}:
         try:
@@ -194,16 +198,19 @@ def _ext():
         # ImportError also covers the interesting case: the .so is there but was linked
         # against a different torch, so a symbol it needs is gone.
         except (ImportError, OSError) as exc:  # pragma: no cover - build dependent
-            prebuilt_error = exc
-            logger.debug("prebuilt mori_torch_symm unusable, rebuilding: %s", exc)
+            prebuilt_error = display_diagnostic(str(exc)) if use_dtk else exc
+            logger.debug("prebuilt mori_torch_symm unusable, rebuilding: %s", prebuilt_error)
 
     try:
         _ext_cache = _jit_ext()
     except Exception as exc:
-        raise ImportError(
+        message = (
             f"mori_torch_symm could not be loaded ({prebuilt_error}) and rebuilding it "
             f"from source failed ({exc})."
-        ) from exc
+        )
+        if use_dtk:
+            raise ImportError(display_diagnostic(message)) from None
+        raise ImportError(message) from exc
     return _ext_cache
 
 

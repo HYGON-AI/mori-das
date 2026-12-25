@@ -878,7 +878,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("sdma", "lsa"),
         default="sdma",
         help="who moves the fp8 gather. sdma pushes with the copy engines and "
-        "widens in a second kernel; lsa pulls over xGMI into registers and "
+        "widens in a second kernel; lsa pulls over peer links into registers and "
         "widens on the way in, one kernel, at the cost of CU time.",
     )
     p.add_argument(
@@ -886,7 +886,7 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("bf16", "fp8"),
         default="bf16",
         help="what the all-gather leg carries. fp8 halves its bytes -- it is "
-        "~40%% of a fused layer and runs at the xGMI ceiling -- at a cost of "
+        "~40%% of a fused layer and runs at the peer link bandwidth limit -- at a cost of "
         "relL2 ~2.1e-2 against a bf16 wire that is exact.",
     )
     p.add_argument("--warmup", type=int, default=10)

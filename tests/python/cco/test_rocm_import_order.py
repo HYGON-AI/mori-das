@@ -64,7 +64,7 @@ with open("/proc/self/maps", encoding="utf-8") as maps:
 
 paths = sorted(paths)
 if len(paths) != 1:
-    raise RuntimeError(f"expected one libamdhip64 mapping, got {{paths}}")
+    raise RuntimeError(f"expected one HIP runtime mapping, got {{len(paths)}}")
 print({RESULT_PREFIX!r} + json.dumps({{"order": {order!r}, "paths": paths}}))
 """
     env = os.environ.copy()

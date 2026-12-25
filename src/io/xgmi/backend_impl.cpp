@@ -40,6 +40,7 @@
 #include "mori/io/env.hpp"
 #include "mori/io/logging.hpp"
 #include "mori/utils/host_utils.hpp"
+#include "mori/utils/link_label.hpp"
 
 namespace mori {
 namespace io {
@@ -47,22 +48,23 @@ namespace {
 
 int getScatterGatherKernelThreshold() {
   static const int threshold = []() {
-    const char* env = std::getenv("MORI_IO_XGMI_SCATTER_GATHER_THRESHOLD");
+    const char* env = mori::LinkEnv("MORI_IO_" MORI_LINK_NAME "_SCATTER_GATHER_THRESHOLD",
+                                    "MORI_IO_XGMI_SCATTER_GATHER_THRESHOLD");
     if (env != nullptr && env[0] != '\0') {
       errno = 0;
       char* end = nullptr;
       long val = std::strtol(env, &end, 10);
       if (errno == 0 && end != env && *end == '\0' && val >= 0 && val <= INT_MAX) {
-        MORI_IO_WARN(
-            "XGMI: Experimental scatter/gather batch-copy optimization enabled via "
-            "MORI_IO_XGMI_SCATTER_GATHER_THRESHOLD={}.",
-            val);
+        MORI_IO_WARN(MORI_LINK_NAME
+                     ": Experimental scatter/gather batch-copy optimization enabled via "
+                     "MORI_IO_" MORI_LINK_NAME "_SCATTER_GATHER_THRESHOLD={}.",
+                     val);
         return static_cast<int>(val);
       }
-      MORI_IO_WARN(
-          "XGMI: Ignoring invalid MORI_IO_XGMI_SCATTER_GATHER_THRESHOLD='{}'. "
-          "Scatter/gather remains disabled.",
-          env);
+      MORI_IO_WARN(MORI_LINK_NAME ": Ignoring invalid MORI_IO_" MORI_LINK_NAME
+                                  "_SCATTER_GATHER_THRESHOLD='{}'. "
+                                  "Scatter/gather remains disabled.",
+                   env);
     }
     return INT_MAX;
   }();
@@ -91,7 +93,8 @@ class ScopedHipDeviceGuard {
     hipError_t err = hipGetDevice(&originalDevice_);
     if (err != hipSuccess) {
       valid_ = false;
-      MORI_IO_WARN("XGMI: Failed to query current device for guard: {}", hipGetErrorString(err));
+      MORI_IO_WARN(MORI_LINK_NAME ": Failed to query current device for guard: {}",
+                   hipGetErrorString(err));
     }
   }
 
@@ -99,7 +102,7 @@ class ScopedHipDeviceGuard {
     if (!valid_) return;
     hipError_t err = hipSetDevice(originalDevice_);
     if (err != hipSuccess) {
-      MORI_IO_WARN("XGMI: Failed to restore current device {}: {}", originalDevice_,
+      MORI_IO_WARN(MORI_LINK_NAME ": Failed to restore current device {}: {}", originalDevice_,
                    hipGetErrorString(err));
     }
   }
@@ -126,8 +129,9 @@ struct TransferCompletion {
       if (err == hipSuccess) {
         status->SetCode(StatusCode::SUCCESS);
       } else {
-        status->Update(StatusCode::ERR_GPU_OP,
-                       std::string("XGMI: hipEventSynchronize failed: ") + hipGetErrorString(err));
+        status->Update(
+            StatusCode::ERR_GPU_OP,
+            std::string(MORI_LINK_NAME ": hipEventSynchronize failed: ") + hipGetErrorString(err));
       }
       if (cleanup) cleanup();
       eventPool->PutEvent(event, eventDevice);
@@ -151,8 +155,9 @@ struct TransferCompletion {
       if (err == hipSuccess) {
         status->SetCode(StatusCode::SUCCESS);
       } else {
-        status->Update(StatusCode::ERR_GPU_OP,
-                       std::string("XGMI: hipEventQuery failed: ") + hipGetErrorString(err));
+        status->Update(
+            StatusCode::ERR_GPU_OP,
+            std::string(MORI_LINK_NAME ": hipEventQuery failed: ") + hipGetErrorString(err));
       }
       if (cleanup) cleanup();
       eventPool->PutEvent(event, eventDevice);
@@ -202,14 +207,15 @@ void XgmiBackendSession::ReadWrite(size_t localOffset, size_t remoteOffset, size
   hipError_t err = hipSetDevice(dstDevice);
   if (err != hipSuccess) {
     status->Update(StatusCode::ERR_GPU_OP,
-                   std::string("XGMI: Failed to set device: ") + hipGetErrorString(err));
+                   std::string(MORI_LINK_NAME ": Failed to set device: ") + hipGetErrorString(err));
     return;
   }
 
   hipStream_t stream = streamPool->GetNextStream(dstDevice);
   hipEvent_t event = eventPool->GetEvent(dstDevice);
   if (stream == nullptr || event == nullptr) {
-    status->Update(StatusCode::ERR_BAD_STATE, "XGMI: Failed to get stream or event from pool");
+    status->Update(StatusCode::ERR_BAD_STATE,
+                   MORI_LINK_NAME ": Failed to get stream or event from pool");
     if (event != nullptr) {
       eventPool->PutEvent(event, dstDevice);
     }
@@ -224,16 +230,18 @@ void XgmiBackendSession::ReadWrite(size_t localOffset, size_t remoteOffset, size
   if (srcDevice == dstDevice) {
     err = hipMemcpyAsync(dst, src, size, hipMemcpyDeviceToDevice, stream);
     if (err != hipSuccess) {
-      status->Update(StatusCode::ERR_GPU_OP,
-                     std::string("XGMI: hipMemcpyAsync failed: ") + hipGetErrorString(err));
+      status->Update(
+          StatusCode::ERR_GPU_OP,
+          std::string(MORI_LINK_NAME ": hipMemcpyAsync failed: ") + hipGetErrorString(err));
       eventPool->PutEvent(event, dstDevice);
       return;
     }
   } else {
     err = hipMemcpyPeerAsync(dst, dstDevice, src, srcDevice, size, stream);
     if (err != hipSuccess) {
-      status->Update(StatusCode::ERR_GPU_OP,
-                     std::string("XGMI: hipMemcpyPeerAsync failed: ") + hipGetErrorString(err));
+      status->Update(
+          StatusCode::ERR_GPU_OP,
+          std::string(MORI_LINK_NAME ": hipMemcpyPeerAsync failed: ") + hipGetErrorString(err));
       eventPool->PutEvent(event, dstDevice);
       return;
     }
@@ -241,15 +249,15 @@ void XgmiBackendSession::ReadWrite(size_t localOffset, size_t remoteOffset, size
 
   err = hipEventRecord(event, stream);
   if (err != hipSuccess) {
-    status->Update(StatusCode::ERR_GPU_OP,
-                   std::string("XGMI: hipEventRecord failed: ") + hipGetErrorString(err));
+    status->Update(StatusCode::ERR_GPU_OP, std::string(MORI_LINK_NAME ": hipEventRecord failed: ") +
+                                               hipGetErrorString(err));
     eventPool->PutEvent(event, dstDevice);
     return;
   }
 
   status->SetCode(StatusCode::IN_PROGRESS);
   ArmTransferCompletion(status, event, dstDevice, eventPool);
-  MORI_IO_TRACE("XGMI: Transfer issued, id={}, size={}, isRead={}", id, size, isRead);
+  MORI_IO_TRACE(MORI_LINK_NAME ": Transfer issued, id={}, size={}, isRead={}", id, size, isRead);
 }
 
 void XgmiBackendSession::BatchReadWrite(const SizeVec& localOffsets, const SizeVec& remoteOffsets,
@@ -277,14 +285,15 @@ void XgmiBackendSession::BatchReadWrite(const SizeVec& localOffsets, const SizeV
   hipError_t err = hipSetDevice(kernelDevice);
   if (err != hipSuccess) {
     status->Update(StatusCode::ERR_GPU_OP,
-                   std::string("XGMI: Failed to set device: ") + hipGetErrorString(err));
+                   std::string(MORI_LINK_NAME ": Failed to set device: ") + hipGetErrorString(err));
     return;
   }
 
   hipStream_t stream = streamPool->GetNextStream(kernelDevice);
   hipEvent_t event = eventPool->GetEvent(kernelDevice);
   if (stream == nullptr || event == nullptr) {
-    status->Update(StatusCode::ERR_BAD_STATE, "XGMI: Failed to get stream or event from pool");
+    status->Update(StatusCode::ERR_BAD_STATE,
+                   MORI_LINK_NAME ": Failed to get stream or event from pool");
     if (event != nullptr) {
       eventPool->PutEvent(event, kernelDevice);
     }
@@ -353,7 +362,8 @@ void XgmiBackendSession::BatchReadWrite(const SizeVec& localOffsets, const SizeV
     size_t* dMeta = nullptr;
     err = hipMalloc(&dMeta, metaBytes);
     if (err != hipSuccess) {
-      MORI_IO_WARN("XGMI: scatter/gather metadata alloc failed, falling back to hipMemcpy");
+      MORI_IO_WARN(MORI_LINK_NAME
+                   ": scatter/gather metadata alloc failed, falling back to hipMemcpy");
       useKernel = false;
     }
 
@@ -361,7 +371,8 @@ void XgmiBackendSession::BatchReadWrite(const SizeVec& localOffsets, const SizeV
       err = hipMemcpyAsync(dMeta, hostMeta.data(), metaBytes, hipMemcpyHostToDevice, stream);
       if (err != hipSuccess) {
         (void)hipFree(dMeta);
-        MORI_IO_WARN("XGMI: scatter/gather metadata upload failed, falling back to hipMemcpy");
+        MORI_IO_WARN(MORI_LINK_NAME
+                     ": scatter/gather metadata upload failed, falling back to hipMemcpy");
         useKernel = false;
       }
     }
@@ -381,9 +392,9 @@ void XgmiBackendSession::BatchReadWrite(const SizeVec& localOffsets, const SizeV
       err = hipModuleLaunchKernel(sgFunc, numBlocks, 1, 1, threadsPerBlock, 1, 1, 0, stream,
                                   kernelArgs, nullptr);
       if (err != hipSuccess) {
-        status->Update(
-            StatusCode::ERR_GPU_OP,
-            std::string("XGMI: scatter/gather kernel launch failed: ") + hipGetErrorString(err));
+        status->Update(StatusCode::ERR_GPU_OP,
+                       std::string(MORI_LINK_NAME ": scatter/gather kernel launch failed: ") +
+                           hipGetErrorString(err));
         (void)hipFree(dMeta);
         eventPool->PutEvent(event, kernelDevice);
         return;
@@ -391,8 +402,9 @@ void XgmiBackendSession::BatchReadWrite(const SizeVec& localOffsets, const SizeV
 
       err = hipEventRecord(event, stream);
       if (err != hipSuccess) {
-        status->Update(StatusCode::ERR_GPU_OP,
-                       std::string("XGMI: hipEventRecord failed: ") + hipGetErrorString(err));
+        status->Update(
+            StatusCode::ERR_GPU_OP,
+            std::string(MORI_LINK_NAME ": hipEventRecord failed: ") + hipGetErrorString(err));
         (void)hipFree(dMeta);
         eventPool->PutEvent(event, kernelDevice);
         return;
@@ -401,7 +413,8 @@ void XgmiBackendSession::BatchReadWrite(const SizeVec& localOffsets, const SizeV
       status->SetCode(StatusCode::IN_PROGRESS);
       ArmTransferCompletion(status, event, kernelDevice, eventPool,
                             [dMeta]() { (void)hipFree(dMeta); });
-      MORI_IO_TRACE("XGMI: Batch transfer via scatter/gather kernel, id={}, segments={}, isRead={}",
+      MORI_IO_TRACE(MORI_LINK_NAME
+                    ": Batch transfer via scatter/gather kernel, id={}, segments={}, isRead={}",
                     id, numSegs, isRead);
       return;
     }
@@ -438,7 +451,7 @@ void XgmiBackendSession::BatchReadWrite(const SizeVec& localOffsets, const SizeV
     }
     if (err != hipSuccess) {
       status->Update(StatusCode::ERR_GPU_OP,
-                     std::string("XGMI: memcpy failed: ") + hipGetErrorString(err));
+                     std::string(MORI_LINK_NAME ": memcpy failed: ") + hipGetErrorString(err));
       eventPool->PutEvent(event, eventDevice);
       return;
     }
@@ -446,15 +459,15 @@ void XgmiBackendSession::BatchReadWrite(const SizeVec& localOffsets, const SizeV
 
   err = hipEventRecord(event, stream);
   if (err != hipSuccess) {
-    status->Update(StatusCode::ERR_GPU_OP,
-                   std::string("XGMI: hipEventRecord failed: ") + hipGetErrorString(err));
+    status->Update(StatusCode::ERR_GPU_OP, std::string(MORI_LINK_NAME ": hipEventRecord failed: ") +
+                                               hipGetErrorString(err));
     eventPool->PutEvent(event, eventDevice);
     return;
   }
 
   status->SetCode(StatusCode::IN_PROGRESS);
   ArmTransferCompletion(status, event, eventDevice, eventPool);
-  MORI_IO_TRACE("XGMI: Batch transfer via hipMemcpy, id={}, segments={}, isRead={}", id,
+  MORI_IO_TRACE(MORI_LINK_NAME ": Batch transfer via hipMemcpy, id={}, segments={}, isRead={}", id,
                 segments.size(), isRead);
 }
 
@@ -479,8 +492,8 @@ XgmiBackend::XgmiBackend(EngineKey k, const IOEngineConfig& engConfig,
 
   std::stringstream ss;
   ss << config;
-  MORI_IO_INFO("XgmiBackend created with config: {} node_id: {} hostname: {}", ss.str().c_str(),
-               myNodeId.c_str(), myHostname.c_str());
+  MORI_IO_INFO(MORI_LINK_NAME " backend created with config: {} node_id: {} hostname: {}",
+               ss.str().c_str(), myNodeId.c_str(), myHostname.c_str());
 }
 
 XgmiBackend::~XgmiBackend() {
@@ -489,7 +502,8 @@ XgmiBackend::~XgmiBackend() {
     if (entry.second.remappedAddr != nullptr) {
       hipError_t closeErr = hipIpcCloseMemHandle(entry.second.remappedAddr);
       if (closeErr != hipSuccess) {
-        MORI_IO_WARN("XGMI: Failed to close IPC mem handle: {}", hipGetErrorString(closeErr));
+        MORI_IO_WARN(MORI_LINK_NAME ": Failed to close IPC mem handle: {}",
+                     hipGetErrorString(closeErr));
       }
     }
   }
@@ -509,7 +523,7 @@ void XgmiBackend::LoadScatterGatherModule(const std::string& hsacoPath) {
   scatterGatherHsacoPath_ = hsacoPath;
   scatterGatherModules_.resize(numDevices, nullptr);
   scatterGatherFuncs_.resize(numDevices, nullptr);
-  MORI_IO_INFO("XGMI: Scatter/gather kernel registered from {}", hsacoPath);
+  MORI_IO_INFO(MORI_LINK_NAME ": Scatter/gather kernel registered from {}", hsacoPath);
 }
 
 hipFunction_t XgmiBackend::GetScatterGatherFunc(int deviceId) {
@@ -526,27 +540,27 @@ hipFunction_t XgmiBackend::GetScatterGatherFunc(int deviceId) {
   }
   err = hipModuleLoad(&scatterGatherModules_[deviceId], scatterGatherHsacoPath_.c_str());
   if (err != hipSuccess) {
-    MORI_IO_WARN("XGMI: Failed to load scatter/gather module on device {}: {}", deviceId,
+    MORI_IO_WARN(MORI_LINK_NAME ": Failed to load scatter/gather module on device {}: {}", deviceId,
                  hipGetErrorString(err));
     return nullptr;
   }
   err = hipModuleGetFunction(&scatterGatherFuncs_[deviceId], scatterGatherModules_[deviceId],
                              "scatterGatherCopyKernel");
   if (err != hipSuccess) {
-    MORI_IO_WARN("XGMI: Failed to get scatterGatherCopyKernel on device {}: {}", deviceId,
-                 hipGetErrorString(err));
+    MORI_IO_WARN(MORI_LINK_NAME ": Failed to get scatterGatherCopyKernel on device {}: {}",
+                 deviceId, hipGetErrorString(err));
     (void)hipModuleUnload(scatterGatherModules_[deviceId]);
     scatterGatherModules_[deviceId] = nullptr;
     return nullptr;
   }
-  MORI_IO_INFO("XGMI: Loaded scatter/gather kernel on device {}", deviceId);
+  MORI_IO_INFO(MORI_LINK_NAME ": Loaded scatter/gather kernel on device {}", deviceId);
   return scatterGatherFuncs_[deviceId];
 }
 
 void XgmiBackend::InitializeP2PAccess() {
   hipError_t err = hipGetDeviceCount(&numDevices);
   if (err != hipSuccess || numDevices <= 0) {
-    MORI_IO_WARN("XGMI: Failed to get device count or no devices found");
+    MORI_IO_WARN(MORI_LINK_NAME ": Failed to get device count or no devices found");
     numDevices = 0;
     return;
   }
@@ -557,7 +571,7 @@ void XgmiBackend::InitializeP2PAccess() {
   for (int i = 0; i < numDevices; ++i) {
     err = hipSetDevice(i);
     if (err != hipSuccess) {
-      MORI_IO_WARN("XGMI: Failed to set device {}", i);
+      MORI_IO_WARN(MORI_LINK_NAME ": Failed to set device {}", i);
       continue;
     }
 
@@ -566,7 +580,8 @@ void XgmiBackend::InitializeP2PAccess() {
     if (err == hipSuccess) {
       localDeviceByBusId[NormalizeBusId(std::string(busId))] = i;
     } else {
-      MORI_IO_WARN("XGMI: Failed to query PCI bus id for device {}: {}", i, hipGetErrorString(err));
+      MORI_IO_WARN(MORI_LINK_NAME ": Failed to query PCI bus id for device {}: {}", i,
+                   hipGetErrorString(err));
     }
 
     for (int j = 0; j < numDevices; ++j) {
@@ -578,7 +593,7 @@ void XgmiBackend::InitializeP2PAccess() {
       int canAccess = 0;
       err = hipDeviceCanAccessPeer(&canAccess, i, j);
       if (err != hipSuccess) {
-        MORI_IO_WARN("XGMI: Failed to query P2P access from device {} to {}", i, j);
+        MORI_IO_WARN(MORI_LINK_NAME ": Failed to query P2P access from device {} to {}", i, j);
         continue;
       }
 
@@ -587,20 +602,20 @@ void XgmiBackend::InitializeP2PAccess() {
         if (enableErr == hipErrorPeerAccessAlreadyEnabled) {
           hipError_t clearErr = hipGetLastError();
           if (clearErr != hipSuccess) {
-            MORI_IO_WARN("XGMI: Failed to clear peer access error: {}",
+            MORI_IO_WARN(MORI_LINK_NAME ": Failed to clear peer access error: {}",
                          hipGetErrorString(clearErr));
           }
           p2pMatrix[i][j] = true;
-          MORI_IO_TRACE("XGMI: P2P access already enabled from device {} to {}", i, j);
+          MORI_IO_TRACE(MORI_LINK_NAME ": P2P access already enabled from device {} to {}", i, j);
         } else if (enableErr != hipSuccess) {
-          MORI_IO_WARN("XGMI: Failed to enable P2P access from device {} to {}: {}", i, j,
-                       hipGetErrorString(enableErr));
+          MORI_IO_WARN(MORI_LINK_NAME ": Failed to enable P2P access from device {} to {}: {}", i,
+                       j, hipGetErrorString(enableErr));
         } else {
           p2pMatrix[i][j] = true;
-          MORI_IO_TRACE("XGMI: Enabled P2P access from device {} to {}", i, j);
+          MORI_IO_TRACE(MORI_LINK_NAME ": Enabled P2P access from device {} to {}", i, j);
         }
       } else {
-        MORI_IO_TRACE("XGMI: P2P access not available from device {} to {}", i, j);
+        MORI_IO_TRACE(MORI_LINK_NAME ": P2P access not available from device {} to {}", i, j);
       }
     }
   }
@@ -659,7 +674,8 @@ void XgmiBackend::BuildTopologyMap() {
   }
 
   if (!gpuTopoByBusId.empty()) {
-    MORI_IO_INFO("XGMI: Topology map built from KFD with {} GPU entries", gpuTopoByBusId.size());
+    MORI_IO_INFO(MORI_LINK_NAME ": Topology map built from KFD with {} GPU entries",
+                 gpuTopoByBusId.size());
     return;
   }
 
@@ -669,7 +685,9 @@ void XgmiBackend::BuildTopologyMap() {
   // This is correct for single-node MI300X where all GPUs are fully connected.
   const fs::path sysDevices("/sys/bus/pci/devices");
   if (!fs::is_directory(sysDevices, ec)) {
-    MORI_IO_TRACE("XGMI: sysfs PCI device directory not available, hidden-device XGMI disabled");
+    MORI_IO_TRACE(MORI_LINK_NAME
+                  ": sysfs PCI device directory not available, hidden-device " MORI_LINK_NAME
+                  " disabled");
     return;
   }
 
@@ -687,7 +705,8 @@ void XgmiBackend::BuildTopologyMap() {
   }
 
   if (!gpuTopoByBusId.empty()) {
-    MORI_IO_INFO("XGMI: Topology map built from xgmi_physical_id fallback with {} GPU entries",
+    MORI_IO_INFO(MORI_LINK_NAME
+                 ": Topology map built from physical ID fallback with {} GPU entries",
                  gpuTopoByBusId.size());
   }
 }
@@ -777,18 +796,19 @@ bool XgmiBackend::IsSameNodeEngine(const EngineKey& engineKey) const {
 void XgmiBackend::RegisterRemoteEngine(const EngineDesc& desc) {
   std::lock_guard<std::mutex> lock(remoteEnginesMu);
   remoteEngines[desc.key] = desc;
-  MORI_IO_TRACE("XGMI: Registered remote engine {} hostname {}", desc.key, desc.hostname);
+  MORI_IO_TRACE(MORI_LINK_NAME ": Registered remote engine {} hostname {}", desc.key,
+                desc.hostname);
 }
 
 void XgmiBackend::DeregisterRemoteEngine(const EngineDesc& desc) {
   std::lock_guard<std::mutex> lock(remoteEnginesMu);
   remoteEngines.erase(desc.key);
-  MORI_IO_TRACE("XGMI: Deregistered remote engine {}", desc.key);
+  MORI_IO_TRACE(MORI_LINK_NAME ": Deregistered remote engine {}", desc.key);
 }
 
 void XgmiBackend::RegisterMemory(MemoryDesc& desc) {
   if (desc.loc != MemoryLocationType::GPU) {
-    MORI_IO_TRACE("XGMI: Skipping non-GPU memory registration for id={}", desc.id);
+    MORI_IO_TRACE(MORI_LINK_NAME ": Skipping non-GPU memory registration for id={}", desc.id);
     return;
   }
 
@@ -826,7 +846,7 @@ void XgmiBackend::RegisterMemory(MemoryDesc& desc) {
     }
   }
   if (err != hipSuccess) {
-    MORI_IO_WARN("XGMI: Failed to get IPC handle for memory id={}: {}", desc.id,
+    MORI_IO_WARN(MORI_LINK_NAME ": Failed to get IPC handle for memory id={}: {}", desc.id,
                  hipGetErrorString(err));
     return;
   }
@@ -836,15 +856,15 @@ void XgmiBackend::RegisterMemory(MemoryDesc& desc) {
 
   std::unique_lock<std::shared_mutex> lock(ipcMutex);
   localIpcHandles[desc.id] = handle;
-  MORI_IO_TRACE("XGMI: Registered memory id={}, addr={}, size={}, ipcOffset={}", desc.id, desc.data,
-                desc.size, desc.ipcOffset);
+  MORI_IO_TRACE(MORI_LINK_NAME ": Registered memory id={}, addr={}, size={}, ipcOffset={}", desc.id,
+                desc.data, desc.size, desc.ipcOffset);
 }
 
 void XgmiBackend::DeregisterMemory(const MemoryDesc& desc) {
   std::unique_lock<std::shared_mutex> lock(ipcMutex);
   localIpcHandles.erase(desc.id);
   InvalidateSessionsForMemory(desc.id);
-  MORI_IO_TRACE("XGMI: Deregistered memory id={}", desc.id);
+  MORI_IO_TRACE(MORI_LINK_NAME ": Deregistered memory id={}", desc.id);
 }
 
 void* XgmiBackend::GetRemappedAddress(const MemoryDesc& desc, int localDeviceId) {
@@ -872,7 +892,7 @@ void* XgmiBackend::GetRemappedAddress(const MemoryDesc& desc, int localDeviceId)
   ScopedHipDeviceGuard deviceGuard;
   hipError_t err = hipSetDevice(localDeviceId);
   if (err != hipSuccess) {
-    MORI_IO_WARN("XGMI: Failed to set device {} for IPC open: {}", localDeviceId,
+    MORI_IO_WARN(MORI_LINK_NAME ": Failed to set device {} for IPC open: {}", localDeviceId,
                  hipGetErrorString(err));
     return nullptr;
   }
@@ -882,23 +902,24 @@ void* XgmiBackend::GetRemappedAddress(const MemoryDesc& desc, int localDeviceId)
   if (err != hipSuccess) {
     hipError_t clearErr = hipGetLastError();
     if (clearErr != hipSuccess) {
-      MORI_IO_WARN("XGMI: Failed to clear IPC open error: {}", hipGetErrorString(clearErr));
+      MORI_IO_WARN(MORI_LINK_NAME ": Failed to clear IPC open error: {}",
+                   hipGetErrorString(clearErr));
     }
     auto visibleRemoteDevice = ResolveVisibleDeviceId(desc);
     if (visibleRemoteDevice.has_value() && IsSameProcessEngine(desc.engineKey) &&
         IsP2PAccessible(localDeviceId, visibleRemoteDevice.value())) {
-      MORI_IO_TRACE("XGMI: IPC failed, using direct P2P pointer for id={}", desc.id);
+      MORI_IO_TRACE(MORI_LINK_NAME ": IPC failed, using direct P2P pointer for id={}", desc.id);
       return reinterpret_cast<void*>(desc.data);
     }
-    MORI_IO_WARN("XGMI: Failed to open IPC handle for id={} on device {}: {}", desc.id,
+    MORI_IO_WARN(MORI_LINK_NAME ": Failed to open IPC handle for id={} on device {}: {}", desc.id,
                  localDeviceId, hipGetErrorString(err));
     return nullptr;
   }
 
   std::unique_lock<std::shared_mutex> wlock(ipcMutex);
   remoteIpcHandles[cacheKey] = {handle, remappedBase, desc.size};
-  MORI_IO_TRACE("XGMI: Opened IPC handle for id={} on device {}, base={}, ipcOffset={}", desc.id,
-                localDeviceId, reinterpret_cast<uintptr_t>(remappedBase), desc.ipcOffset);
+  MORI_IO_TRACE(MORI_LINK_NAME ": Opened IPC handle for id={} on device {}, base={}, ipcOffset={}",
+                desc.id, localDeviceId, reinterpret_cast<uintptr_t>(remappedBase), desc.ipcOffset);
   return static_cast<char*>(remappedBase) + desc.ipcOffset;
 }
 
@@ -907,7 +928,7 @@ void XgmiBackend::ReadWrite(const MemoryDesc& localDest, size_t localOffset,
                             TransferStatus* status, TransferUniqueId id, bool isRead) {
   XgmiBackendSession* sess = GetOrCreateSessionCached(localDest, remoteSrc);
   if (sess == nullptr) {
-    status->Update(StatusCode::ERR_BAD_STATE, "XGMI: Failed to create session");
+    status->Update(StatusCode::ERR_BAD_STATE, MORI_LINK_NAME ": Failed to create session");
     return;
   }
 
@@ -920,7 +941,7 @@ void XgmiBackend::BatchReadWrite(const MemoryDesc& localDest, const SizeVec& loc
                                  bool isRead) {
   XgmiBackendSession* sess = GetOrCreateSessionCached(localDest, remoteSrc);
   if (sess == nullptr) {
-    status->Update(StatusCode::ERR_BAD_STATE, "XGMI: Failed to create session");
+    status->Update(StatusCode::ERR_BAD_STATE, MORI_LINK_NAME ": Failed to create session");
     return;
   }
 
@@ -937,14 +958,15 @@ BackendSession* XgmiBackend::CreateSession(const MemoryDesc& local, const Memory
     int remoteDevice = visibleRemote.value();
     void* remoteAddr = GetRemappedAddress(remote, localDevice);
     if (localAddr == nullptr || remoteAddr == nullptr) {
-      MORI_IO_WARN("XGMI: Failed to remap memory (local id={}, remote id={})", local.id, remote.id);
+      MORI_IO_WARN(MORI_LINK_NAME ": Failed to remap memory (local id={}, remote id={})", local.id,
+                   remote.id);
       return nullptr;
     }
     bool ipcSession = (remote.engineKey != myEngKey);
 
     if (!IsP2PAccessible(localDevice, remoteDevice)) {
-      MORI_IO_WARN("XGMI: P2P access not available between devices {} and {}", localDevice,
-                   remoteDevice);
+      MORI_IO_WARN(MORI_LINK_NAME ": P2P access not available between devices {} and {}",
+                   localDevice, remoteDevice);
     }
 
     return new XgmiBackendSession(config, localAddr, remoteAddr, localDevice, remoteDevice,
@@ -954,12 +976,14 @@ BackendSession* XgmiBackend::CreateSession(const MemoryDesc& local, const Memory
   // Hidden-device path: remote GPU is not visible, use IPC on localDevice
   void* remoteAddr = GetRemappedAddress(remote, localDevice);
   if (localAddr == nullptr || remoteAddr == nullptr) {
-    MORI_IO_WARN("XGMI: Failed to remap hidden-device memory (local id={}, remote id={})", local.id,
-                 remote.id);
+    MORI_IO_WARN(MORI_LINK_NAME
+                 ": Failed to remap hidden-device memory (local id={}, remote id={})",
+                 local.id, remote.id);
     return nullptr;
   }
 
-  MORI_IO_INFO("XGMI: Created hidden-device IPC session (local id={}, remote id={}, device={})",
+  MORI_IO_INFO(MORI_LINK_NAME
+               ": Created hidden-device IPC session (local id={}, remote id={}, device={})",
                local.id, remote.id, localDevice);
   return new XgmiBackendSession(config, localAddr, remoteAddr, localDevice, localDevice, true, this,
                                 streamPool.get(), eventPool.get());
@@ -985,8 +1009,8 @@ XgmiBackendSession* XgmiBackend::GetOrCreateSessionCached(const MemoryDesc& loca
     remoteDevice = visibleRemote.value();
     ipcSession = (remote.engineKey != myEngKey);
     if (!IsP2PAccessible(localDevice, remoteDevice)) {
-      MORI_IO_WARN("XGMI: P2P access not available between devices {} and {}", localDevice,
-                   remoteDevice);
+      MORI_IO_WARN(MORI_LINK_NAME ": P2P access not available between devices {} and {}",
+                   localDevice, remoteDevice);
     }
   } else {
     // Hidden-device path
@@ -996,10 +1020,10 @@ XgmiBackendSession* XgmiBackend::GetOrCreateSessionCached(const MemoryDesc& loca
 
   void* remoteAddr = GetRemappedAddress(remote, localDevice);
   if (remoteAddr == nullptr) {
-    MORI_IO_WARN(
-        "XGMI: Failed to remap remote memory for session creation (local.id={}, remote.id={}, "
-        "localDevice={}, remoteDevice={})",
-        local.id, remote.id, localDevice, remoteDevice);
+    MORI_IO_WARN(MORI_LINK_NAME
+                 ": Failed to remap remote memory for session creation (local.id={}, remote.id={}, "
+                 "localDevice={}, remoteDevice={})",
+                 local.id, remote.id, localDevice, remoteDevice);
     return nullptr;
   }
 
@@ -1010,7 +1034,8 @@ XgmiBackendSession* XgmiBackend::GetOrCreateSessionCached(const MemoryDesc& loca
   XgmiBackendSession* rawPtr = sess.get();
   sessionCache[key] = std::move(sess);
 
-  MORI_IO_TRACE("XGMI: Created session for local.id={}, remote.id={}", local.id, remote.id);
+  MORI_IO_TRACE(MORI_LINK_NAME ": Created session for local.id={}, remote.id={}", local.id,
+                remote.id);
   return rawPtr;
 }
 

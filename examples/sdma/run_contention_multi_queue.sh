@@ -1,11 +1,9 @@
-/**
- * @acknowledgements:
- * - Original implementation by: Sidler, David
- * - Source: https://github.com/AARInternal/shader_sdma
- *
- * @note: This code is adapted/modified from the implementation by Sidler, David
- */
 #!/bin/bash
+# @acknowledgements:
+# - Original implementation by: Sidler, David
+# - Source: https://github.com/AARInternal/shader_sdma
+#
+
 
 # Ranging copy size from 1KB (2^10) to 1GB (2^30)
 MIN_COPY_SIZE=$((1<<10))
@@ -22,7 +20,7 @@ NUM_DST=1
 NUM_WG_PER_QUEUE=(304) #(1 2 4 8 16 32 64 128 256 304)
 
 TIMESTAMP=$(date '+%Y-%m-%d_%Hh%Mm%Ss')
-OUTPUT_DIR="p2p_xgmi_multiproducer_bandwidth"
+OUTPUT_DIR="p2p_hsl_multiproducer_bandwidth"
 SUMMARY_FILE="$OUTPUT_DIR/summary.csv"
 
 mkdir -p $OUTPUT_DIR
@@ -39,7 +37,7 @@ do
         for (( NUM_WAVES=1; NUM_WAVES<=1; NUM_WAVES*=2 ))
         do
 	    echo "==== queues per dst:$QUEUES_PER_DST blocks per queue:$WGS_PER_QUEUE warps:$NUM_WAVES ===="
-            RESULT_CSV="p2p_xgmi_banwdith_${NUM_DST}dst_${QUEUES_PER_DST}queuesPerDst_${WGS_PER_QUEUE}wgsPerQ_${NUM_WAVES}waves_${NUM_COPY_COMMMANDS}copies.csv"
+            RESULT_CSV="p2p_hsl_bandwidth_${NUM_DST}dst_${QUEUES_PER_DST}queuesPerDst_${WGS_PER_QUEUE}wgsPerQ_${NUM_WAVES}waves_${NUM_COPY_COMMMANDS}copies.csv"
             #./build/bench/sdma_bw --minCopySize $MIN_COPY_SIZE --maxCopySize $MAX_COPY_SIZE --numCopyCommands $NUM_COPY_COMMMANDS --numOfQueuesPerDestination $QUEUES_PER_DST --numDestinations $NUM_DST --wgsPerQueue $WGS_PER_QUEUE --warpsPerWG $NUM_WAVES -o $OUTPUT_DIR/$RESULT_CSV  >> log.txt
             ./build/examples/sdma_bw --minCopySize $MIN_COPY_SIZE --maxCopySize $MAX_COPY_SIZE --numCopyCommands $NUM_COPY_COMMMANDS --numOfQueuesPerDestination $QUEUES_PER_DST --numDestinations $NUM_DST --wgsPerQueue $WGS_PER_QUEUE --warpsPerWG $NUM_WAVES
 	    #if [ $QUEUES_PER_DST -eq $MIN_QUEUES_PER_DST ] && [ $NUM_WAVES -eq 1 ]; then

@@ -19,6 +19,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+import logging
 import os
 import re
 import subprocess
@@ -50,6 +51,33 @@ def _hip_sdk_root() -> Path:
     return Path(
         os.environ.get("ROCM_PATH") or os.environ.get("HIP_PATH") or "/opt/rocm"
     ).resolve()
+
+
+_DTK_BUILD = (_hip_sdk_root() / ".dtk_version").is_file()
+
+
+def _display_build_line(text: str) -> str:
+    # Map diagnostics only. Never edit argv, linker inputs or packaged paths.
+    text = re.sub("xgmi", "hsl", text, flags=re.IGNORECASE)
+    return re.sub("amd", "hcu", text, flags=re.IGNORECASE)
+
+
+def _display_build_record(record):
+    record.msg = _display_build_line(record.getMessage())
+    record.args = ()
+    return True
+
+
+def _build_command(cmd, **kwargs):
+    if not _DTK_BUILD:
+        return subprocess.check_call(cmd, **kwargs)
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs) as proc:
+        for line in proc.stdout:
+            print(_display_build_line(line.decode(errors="replace")), end="", flush=True)
+        status = proc.wait()
+    if status:
+        raise subprocess.CalledProcessError(status, [_display_build_line(str(arg)) for arg in cmd])
+    return status
 
 
 def _detect_hip_sdk_kind(rocm_path: Path | None = None) -> str:
@@ -581,6 +609,10 @@ def _setup_spdk(root_dir: Path) -> None:
 
 class CMakeBuild(build_ext):
     def run(self) -> None:
+        # setuptools configures its log handlers after setup() is called.
+        if _DTK_BUILD:
+            for handler in logging.getLogger().handlers:
+                handler.addFilter(_display_build_record)
         try:
             subprocess.check_output(["cmake", "--version"])
         except OSError as exn:
@@ -828,8 +860,8 @@ class CMakeBuild(build_ext):
             cmake_args.append("-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
 
         _invalidate_cmake_cache_if_changed(cmake_cache, cmake_args)
-        subprocess.check_call(cmake_args)
-        subprocess.check_call(
+        _build_command(cmake_args)
+        _build_command(
             ["cmake", "--build", ".", "-j", f"{os.cpu_count()}"], cwd=str(build_dir)
         )
 

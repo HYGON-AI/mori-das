@@ -177,7 +177,10 @@ class DeviceBuffer:
     _D2H, _H2D = 2, 1
 
     def __init__(self, size: int, device: int):
-        self._hip = ctypes.CDLL("libamdhip64.so")
+        try:
+            self._hip = ctypes.CDLL("libamdhip64.so")
+        except OSError:
+            raise RuntimeError("Cannot load the HIP runtime") from None
         self._check(self._hip.hipSetDevice(ctypes.c_int(device)), "hipSetDevice")
         raw = ctypes.c_void_p()
         self._check(
@@ -190,7 +193,10 @@ class DeviceBuffer:
 
     @staticmethod
     def device_count() -> int:
-        hip = ctypes.CDLL("libamdhip64.so")
+        try:
+            hip = ctypes.CDLL("libamdhip64.so")
+        except OSError:
+            raise RuntimeError("Cannot load the HIP runtime") from None
         n = ctypes.c_int(0)
         if hip.hipGetDeviceCount(ctypes.byref(n)) != 0:
             return 0

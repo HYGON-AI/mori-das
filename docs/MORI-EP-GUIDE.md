@@ -533,7 +533,7 @@ torchrun --nnodes=2 --node_rank=0 --nproc_per_node=1 \
     examples/ops/dispatch_combine/test_dispatch_combine_internode.py --bench
 ```
 
-The benchmark output reports total tokens received, RDMA token count, and total bandwidth (XGMI + RDMA). To calculate RDMA-only bandwidth:
+The benchmark output reports total tokens received, RDMA token count, and total bandwidth (HSL + RDMA). To calculate RDMA-only bandwidth:
 
 ```
 RDMA BW = Total BW × (RDMA tokens / Total tokens)
@@ -541,9 +541,11 @@ RDMA BW = Total BW × (RDMA tokens / Total tokens)
 
 ### Reference Performance (DeepSeek V3 config)
 
+The HSL columns use the current report labels for the original intra-node measurements. These reference values were not measured on HCU.
+
 4096 tokens, 7168 hidden, top-8, FP8 dispatch + BF16 combine:
 
-| Kernel | CUs | Dispatch XGMI | Dispatch RDMA | Combine XGMI | Combine RDMA |
+| Kernel | CUs | Dispatch HSL | Dispatch RDMA | Combine HSL | Combine RDMA |
 |--------|-----|---------------|---------------|--------------|--------------|
 | EP8 (IntraNode) | 80 | 307 GB/s | — | 330 GB/s | — |
 | EP16-V1 (InterNodeV1) | 80 | 208 GB/s | 63 GB/s | 161 GB/s | 49 GB/s |
@@ -596,7 +598,7 @@ Each file contains rules sorted by (dtype, hidden_dim, num_tokens):
       "warp_per_block": 8,
       "bandwidth_gbps": 4.13,
       "avg_rdma_bandwidth_gbps": 4.13,
-      "avg_xgmi_bandwidth_gbps": 13.2,
+      "avg_hsl_bandwidth_gbps": 13.2,
       "avg_ll_bandwidth_gbps": 16.5,
       "avg_latency_us": 128.4,
       "bandwidth_metric": "grand_mean"
@@ -606,7 +608,7 @@ Each file contains rules sorted by (dtype, hidden_dim, num_tokens):
 ```
 
 - `bandwidth_gbps` — The bandwidth that matters for this kernel (RDMA BW for v1, LL BW for v1_ll/async_ll), recorded for readers. Nothing reads it at runtime: only `block_num` / `rdma_block_num` / `warp_per_block` are.
-- `avg_rdma_bandwidth_gbps` / `avg_xgmi_bandwidth_gbps` / `avg_ll_bandwidth_gbps` — All three BW types recorded for analysis (inter-node only).
+- `avg_rdma_bandwidth_gbps` / `avg_hsl_bandwidth_gbps` / `avg_ll_bandwidth_gbps` — All three BW types recorded for analysis (inter-node only).
 - `avg_latency_us` — Grand-mean latency, the quantity the inter-node tuner selects on. The intra-node tuner writes this as `latency_us`.
 
 New tuning results replace the matching rule unconditionally, printing the old and new config and their latency/bandwidth delta. Two tuning runs come from different hosts, ROCm versions and machine load, so no numeric rule can reliably decide whether a new result is worth keeping — the JSON's git diff is where that call gets made. Re-run tuning if a printed delta looks wrong.

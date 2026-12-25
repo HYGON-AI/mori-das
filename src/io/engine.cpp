@@ -37,6 +37,7 @@
 #include "mori/io/env.hpp"
 #include "mori/io/logging.hpp"
 #include "mori/utils/host_utils.hpp"
+#include "mori/utils/link_label.hpp"
 #include "src/io/call_diagnostics_internal.hpp"
 #include "src/io/fabric/backend_impl.hpp"
 #include "src/io/rdma/backend_impl.hpp"
@@ -89,7 +90,7 @@ std::string QueryDeviceBusId(int deviceId) {
 }
 
 bool IsAutoXgmiEnabled() {
-  const char* v = std::getenv("MORI_DISABLE_AUTO_XGMI");
+  const char* v = mori::LinkEnv("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "MORI_DISABLE_AUTO_XGMI");
   return v != nullptr && v[0] == '0';
 }
 
@@ -205,7 +206,8 @@ void IOEngine::CreateBackend(BackendType type, const BackendConfig& beConfig) {
       if (!IsAutoXgmiEnabled()) {
         throw std::runtime_error(
             "no active RDMA device on this host; "
-            "set MORI_DISABLE_AUTO_XGMI=0 to enable XGMI-only fallback");
+            "set MORI_DISABLE_AUTO_" MORI_LINK_NAME "=0 to enable " MORI_LINK_NAME
+            "-only fallback");
       }
 
       if (!SupportsXgmiBackendByP2P()) {
@@ -221,7 +223,7 @@ void IOEngine::CreateBackend(BackendType type, const BackendConfig& beConfig) {
         return;
       }
 
-      MORI_IO_WARN("No active RDMA device; falling back to XGMI-only mode (port={})",
+      MORI_IO_WARN("No active RDMA device; falling back to " MORI_LINK_NAME "-only mode (port={})",
                    internal::kXgmiOnlyFallbackPlaceholderPort);
 
       XgmiBackendConfig xgmiConfig{};
@@ -235,7 +237,7 @@ void IOEngine::CreateBackend(BackendType type, const BackendConfig& beConfig) {
     if (config.port == internal::kXgmiOnlyFallbackPlaceholderPort) {
       throw std::runtime_error(
           "IOEngineConfig.port=" + std::to_string(internal::kXgmiOnlyFallbackPlaceholderPort) +
-          " is reserved as XGMI-only fallback sentinel");
+          " is reserved as " MORI_LINK_NAME "-only fallback sentinel");
     }
 
     auto backend = std::make_unique<RdmaBackend>(desc.key, config,
@@ -298,7 +300,8 @@ void IOEngine::CreateBackend(BackendType type, const BackendConfig& beConfig) {
 void IOEngine::CreateSimBackend(BackendType requested, const BackendConfig& beConfig) {
   BackendType type = sim::ResolveBackendType(requested);
   if (type != BackendType::RDMA && type != BackendType::TCP && type != BackendType::XGMI) {
-    throw std::runtime_error("MORI_IO_SIM_ENABLE supports RDMA, TCP and XGMI backends, not " +
+    throw std::runtime_error("MORI_IO_SIM_ENABLE supports RDMA, TCP and " MORI_LINK_NAME
+                             " backends, not " +
                              sim::BackendTypeName(type));
   }
   if (backends.find(type) != backends.end()) {
@@ -362,17 +365,18 @@ bool IOEngine::SupportsXgmiBackendByP2P() const {
   int numDevices = 0;
   hipError_t err = hipGetDeviceCount(&numDevices);
   if (err != hipSuccess) {
-    MORI_IO_WARN("XGMI probe skipped: hipGetDeviceCount failed: {}", hipGetErrorString(err));
+    MORI_IO_WARN(MORI_LINK_NAME " probe skipped: hipGetDeviceCount failed: {}",
+                 hipGetErrorString(err));
     return false;
   }
 
   if (numDevices <= 0) {
-    MORI_IO_INFO("XGMI probe skipped: no GPU device found");
+    MORI_IO_INFO(MORI_LINK_NAME " probe skipped: no GPU device found");
     return false;
   }
 
   if (numDevices == 1) {
-    MORI_IO_INFO("XGMI probe succeeded with single GPU device");
+    MORI_IO_INFO(MORI_LINK_NAME " probe succeeded with single GPU device");
     return true;
   }
 
@@ -382,31 +386,35 @@ bool IOEngine::SupportsXgmiBackendByP2P() const {
       int canAccess = 0;
       err = hipDeviceCanAccessPeer(&canAccess, src, dst);
       if (err != hipSuccess) {
-        MORI_IO_WARN("XGMI probe cannot query P2P from device {} to {}: {}", src, dst,
+        MORI_IO_WARN(MORI_LINK_NAME " probe cannot query P2P from device {} to {}: {}", src, dst,
                      hipGetErrorString(err));
         continue;
       }
       if (canAccess != 0) {
-        MORI_IO_INFO("XGMI probe succeeded: P2P is available between GPU {} and {}", src, dst);
+        MORI_IO_INFO(MORI_LINK_NAME " probe succeeded: P2P is available between GPU {} and {}", src,
+                     dst);
         return true;
       }
     }
   }
 
-  MORI_IO_INFO("XGMI probe skipped: no GPU peer access found");
+  MORI_IO_INFO(MORI_LINK_NAME " probe skipped: no GPU peer access found");
   return false;
 }
 
 void IOEngine::EnsureXgmiBackendCreatedIfSupported() {
   if (!IsAutoXgmiEnabled()) {
-    const char* disableAutoXgmi = std::getenv("MORI_DISABLE_AUTO_XGMI");
+    const char* disableAutoXgmi =
+        mori::LinkEnv("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "MORI_DISABLE_AUTO_XGMI");
     if (disableAutoXgmi != nullptr && disableAutoXgmi[0] != '\0' && disableAutoXgmi[0] != '0') {
-      MORI_IO_INFO("Auto XGMI creation is disabled by MORI_DISABLE_AUTO_XGMI");
+      MORI_IO_INFO("Auto " MORI_LINK_NAME
+                   " creation is disabled by MORI_DISABLE_AUTO_" MORI_LINK_NAME);
     }
     return;
   }
 
-  MORI_IO_INFO("Auto XGMI creation is enabled by MORI_DISABLE_AUTO_XGMI=0");
+  MORI_IO_INFO("Auto " MORI_LINK_NAME " creation is enabled by MORI_DISABLE_AUTO_" MORI_LINK_NAME
+               "=0");
 
   if (backends.find(BackendType::XGMI) != backends.end()) {
     return;
@@ -427,11 +435,11 @@ void IOEngine::EnsureXgmiBackendCreatedIfSupported() {
     backends.insert({BackendType::XGMI, std::move(backend)});
     InvalidateRouteCache();
     CaptureBackendDesc(BackendType::XGMI);
-    MORI_IO_INFO("Auto-created XGMI backend after RDMA initialization");
+    MORI_IO_INFO("Auto-created " MORI_LINK_NAME " backend after RDMA initialization");
   } catch (const std::exception& e) {
-    MORI_IO_WARN("Auto-create XGMI backend failed: {}", e.what());
+    MORI_IO_WARN("Auto-create " MORI_LINK_NAME " backend failed: {}", e.what());
   } catch (...) {
-    MORI_IO_WARN("Auto-create XGMI backend failed due to unknown error");
+    MORI_IO_WARN("Auto-create " MORI_LINK_NAME " backend failed due to unknown error");
   }
 }
 

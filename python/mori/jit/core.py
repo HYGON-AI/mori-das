@@ -96,6 +96,23 @@ class FileBaton:
             pass
 
 
+def _run_build_tool(cfg: BuildConfig, cmd: list[str]) -> None:
+    """Keep compiler arguments intact and limit DTK tracebacks to the build step."""
+    if not cfg.use_dtk:
+        subprocess.check_call(cmd, stderr=subprocess.STDOUT)
+        return
+
+    from .diagnostics import display_diagnostic
+
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT) as proc:
+        for line in proc.stdout:
+            sys.stderr.write(display_diagnostic(line.decode(errors="replace")))
+        status = proc.wait()
+    if status:
+        step = display_diagnostic(f"{Path(cmd[0]).name} for {cfg.arch}")
+        raise subprocess.CalledProcessError(status, step)
+
+
 def _hipcc_device_bc(
     cfg: BuildConfig,
     source: Path,
@@ -129,31 +146,29 @@ def _hipcc_device_bc(
         cmd.extend(["-I", str(d)])
     cmd.extend([str(source), "-o", str(output)])
 
-    subprocess.check_call(cmd, stderr=subprocess.STDOUT)
+    _run_build_tool(cfg, cmd)
 
 
 def _llvm_link(cfg: BuildConfig, inputs: list[Path], output: Path) -> None:
     """Link multiple .bc files into one."""
     cmd = [cfg.llvm_link] + [str(p) for p in inputs] + ["-o", str(output)]
-    subprocess.check_call(cmd, stderr=subprocess.STDOUT)
+    _run_build_tool(cfg, cmd)
 
 
 def _strip_lifetime_intrinsics(cfg: BuildConfig, bc_in: Path, bc_out: Path) -> None:
     """Remove llvm.lifetime intrinsics for Triton LLVM compatibility."""
     ll_path = bc_in.with_suffix(".ll")
 
-    subprocess.check_call(
-        [cfg.opt, "-S", str(bc_in), "-o", str(ll_path)],
-        stderr=subprocess.STDOUT,
+    _run_build_tool(
+        cfg, [cfg.opt, "-S", str(bc_in), "-o", str(ll_path)],
     )
 
     ll_text = ll_path.read_text()
     ll_text = re.sub(r"^.*llvm\.lifetime\..*$", "", ll_text, flags=re.MULTILINE)
     ll_path.write_text(ll_text)
 
-    subprocess.check_call(
-        [cfg.opt, str(ll_path), "-o", str(bc_out)],
-        stderr=subprocess.STDOUT,
+    _run_build_tool(
+        cfg, [cfg.opt, str(ll_path), "-o", str(bc_out)],
     )
 
 
@@ -487,7 +502,7 @@ def _hipcc_genco(
         cmd.extend(["-I", str(d)])
     cmd.extend([str(source), "-o", str(output)])
 
-    subprocess.check_call(cmd, stderr=subprocess.STDOUT)
+    _run_build_tool(cfg, cmd)
 
 
 _PARALLEL_KERNEL_GROUPS: dict[str, list[str]] = {
@@ -499,14 +514,7 @@ _PARALLEL_KERNEL_GROUPS: dict[str, list[str]] = {
 
 def _compile_one_genco(args: tuple) -> str:
     """Worker for parallel genco compilation."""
-    kernel_name, arch, rocm_path, hipcc, include_dirs_str, output_path = args
-    cfg_local = BuildConfig(
-        arch=arch,
-        rocm_path=rocm_path,
-        hipcc=hipcc,
-        llvm_link="",
-        opt="",
-    )
+    kernel_name, cfg_local, include_dirs_str, output_path = args
     mori_root = get_mori_source_root()
     source = mori_root / "src" / "ops" / "kernels" / f"{kernel_name}.hip"
     include_dirs = [Path(p) for p in include_dirs_str]
@@ -587,9 +595,7 @@ def compile_genco(
             tasks = [
                 (
                     k,
-                    cfg.arch,
-                    cfg.rocm_path,
-                    cfg.hipcc,
+                    cfg,
                     include_strs,
                     str(cache_dir / f"{k}.hsaco"),
                 )

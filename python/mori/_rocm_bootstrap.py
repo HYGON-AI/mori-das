@@ -115,7 +115,7 @@ def ensure_rocm_runtime() -> tuple[str, ...]:
     loaded_paths = _loaded_libamdhip64_paths()
     if not loaded_paths:
         raise RuntimeError(
-            "rocm_sdk initialization completed without loading libamdhip64"
+            "rocm_sdk initialization completed without loading the HIP runtime"
         )
 
     _bootstrap_complete = True

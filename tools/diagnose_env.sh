@@ -49,5 +49,5 @@ fi
 echo ""
 
 echo "10. ROCm Driver Version:"
-cat /sys/module/amdgpu/version 2>/dev/null || echo "Cannot read amdgpu version"
+cat /sys/module/amdgpu/version 2>/dev/null || echo "Cannot read GPU driver version"
 echo ""

@@ -92,7 +92,7 @@ def _hip_runtime():
             return ctypes.CDLL(name)
         except OSError:
             continue
-    raise RuntimeError("libamdhip64.so not found; is ROCm installed?")
+    raise RuntimeError("HIP runtime not found; is ROCm installed?")
 
 
 @cache
@@ -125,7 +125,7 @@ def _bdf_str(handle) -> str:
 def _ensure_initialized() -> None:
     global _INITIALIZED
     if not _AVAILABLE:
-        raise ImportError("amdsmi is not importable")
+        raise ImportError("SMI Python bindings are unavailable")
     with _LOCK:
         if _INITIALIZED:
             return
@@ -167,7 +167,7 @@ def hip_device_to_amdsmi_handle(hip_device: int):
     with _LOCK:
         handle = _BY_BDF.get(bdf)
         if handle is None:
-            raise RuntimeError(f"no amdsmi handle with BDF {bdf!r}")
+            raise RuntimeError(f"no SMI handle with BDF {bdf!r}")
         _BY_HIP_DEVICE[hip_device] = handle
         return handle
 
@@ -201,7 +201,7 @@ class GpuMonitor:
 
     def __init__(self, device_index: int = 0, interval_s: float = 0.05) -> None:
         if not _AVAILABLE:
-            raise ImportError("amdsmi is not importable")
+            raise ImportError("SMI Python bindings are unavailable")
         self._device_index = device_index
         self._interval_s = interval_s
         self._samples: list[dict] = []
@@ -223,11 +223,11 @@ class GpuMonitor:
         self._thread.start()
         if not self._ready.wait(timeout=10.0):
             self._stop.set()
-            raise RuntimeError("timed out initializing the amdsmi monitor")
+            raise RuntimeError("timed out initializing the SMI monitor")
         if self._error is not None:
             error = self._error
             self.stop()
-            raise RuntimeError(f"amdsmi monitor failed to start: {error}")
+            raise RuntimeError(f"SMI monitor failed to start: {type(error).__name__}")
 
     def stop(self) -> None:
         self._stop.set()

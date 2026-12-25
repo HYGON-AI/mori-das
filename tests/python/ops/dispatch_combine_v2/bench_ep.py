@@ -736,7 +736,7 @@ def main():
                 hip = ctypes.CDLL("libamdhip64.so")
             except OSError as exc:
                 if rank == 0:
-                    print(f"  [GEV] off, cannot load libamdhip64.so: {exc}", flush=True)
+                    print(f"  [GEV] off, cannot load the HIP runtime: {type(exc).__name__}", flush=True)
         if hip is not None:
             hip.hipEventRecordWithFlags.restype = ctypes.c_int
             hip.hipEventRecordWithFlags.argtypes = [

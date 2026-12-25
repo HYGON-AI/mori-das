@@ -30,8 +30,8 @@ mirror the project README's ``## Benchmarks`` section:
 * **MORI-EP**: a *Bandwidth* table and a *Latency* table, each with the columns
   ``Hardware | Kernels | Tokens | Dispatch ... | Combine ...`` and the hardware
   column merged with ``rowspan`` (HTML tables render in GitHub job summaries).
-  Intra-node runs appear as ``EP8`` (XGMI only, RDMA shown as ``x``); inter-node
-  runs as ``EP16-V1`` / ``EP16-V1-LL`` with both XGMI and RDMA.
+  Intra-node runs appear as ``EP8`` (HSL only, RDMA shown as ``x``); inter-node
+  runs as ``EP16-V1`` / ``EP16-V1-LL`` with both HSL and RDMA.
 * **MORI-IO**: an RDMA/XGMI transfer table (bandwidth + latency per message size).
   ``read`` records are excluded - the nightly read step is a fixed-size smoke
   check, not a sweep, so its numbers are not comparable to the write sweep.
@@ -209,9 +209,9 @@ def _normalize_ep(rec):
             "python": rec.get("python", ""),
             "order": 0,
             "tokens": tokens,
-            "disp_xgmi": m.get("dispatch_bw_gbps"),
+            "disp_hsl": m.get("dispatch_bw_gbps"),
             "disp_rdma": None,
-            "comb_xgmi": m.get("combine_bw_gbps"),
+            "comb_hsl": m.get("combine_bw_gbps"),
             "comb_rdma": None,
             "disp_lat": m.get("dispatch_lat_us"),
             "comb_lat": m.get("combine_lat_us"),
@@ -235,9 +235,9 @@ def _normalize_ep(rec):
             "python": rec.get("python", ""),
             "order": _KERNEL_TYPE_ORDER.get(kt, 9) + (0.5 if atomic_free else 0),
             "tokens": tokens,
-            "disp_xgmi": m.get("dispatch_xgmi_bw_gbps"),
+            "disp_hsl": m.get("dispatch_hsl_bw_gbps"),
             "disp_rdma": m.get("dispatch_rdma_bw_gbps"),
-            "comb_xgmi": m.get("combine_xgmi_bw_gbps"),
+            "comb_hsl": m.get("combine_hsl_bw_gbps"),
             "comb_rdma": m.get("combine_rdma_bw_gbps"),
             "disp_lat": m.get("dispatch_lat_us"),
             "comb_lat": m.get("combine_lat_us"),
@@ -313,9 +313,9 @@ def _ep_sections(records):
         "Hardware",
         "Kernels",
         "Tokens",
-        "Dispatch XGMI",
+        "Dispatch HSL",
         "Dispatch RDMA",
-        "Combine XGMI",
+        "Combine HSL",
         "Combine RDMA",
     ]
     bw_groups = []
@@ -324,9 +324,9 @@ def _ep_sections(records):
             [
                 r["kernel"],
                 r["tokens"],
-                _bw(r["disp_xgmi"]),
+                _bw(r["disp_hsl"]),
                 _bw(r["disp_rdma"]),
-                _bw(r["comb_xgmi"]),
+                _bw(r["comb_hsl"]),
                 _bw(r["comb_rdma"]),
             ]
             for r in rows
