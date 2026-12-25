@@ -25,6 +25,7 @@ import time
 from contextlib import contextmanager
 from tests.python.utils import get_free_port
 import torch
+from tests.python.link_env import DISABLE_AUTO_LINK
 from mori.io import (
     IOEngineConfig,
     BackendType,
@@ -60,7 +61,7 @@ def create_connected_engine_pair(
         num_worker_threads=num_worker_threads,
         enable_notification=enable_notification,
     )
-    with temporary_env("MORI_DISABLE_AUTO_XGMI", "1"):
+    with temporary_env(DISABLE_AUTO_LINK, "1"):
         initiator.create_backend(BackendType.RDMA, config)
         target.create_backend(BackendType.RDMA, config)
 
@@ -175,7 +176,7 @@ def test_rdmabackend_auto_creates_xgmi_backend_for_gpu_mem():
 
 @pytest.mark.skipif(torch.cuda.device_count() < 1, reason="requires GPU")
 def test_rdmabackend_auto_xgmi_can_be_disabled(monkeypatch):
-    monkeypatch.setenv("MORI_DISABLE_AUTO_XGMI", "1")
+    monkeypatch.setenv(DISABLE_AUTO_LINK, "1")
     config = IOEngineConfig(
         host="127.0.0.1",
         port=get_free_port(),

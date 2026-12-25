@@ -28,7 +28,7 @@
 
 #include "mori/io/logging.hpp"
 #include "src/io/rdma/backend_impl.hpp"
-#include "src/io/xgmi/backend_impl.hpp"
+#include "src/io/hsl/backend_impl.hpp"
 
 namespace mori {
 namespace io {
@@ -180,7 +180,7 @@ bool IOEngine::SupportsXgmiBackendByP2P() const {
 
 void IOEngine::EnsureXgmiBackendCreatedIfSupported() {
   bool isAutoXgmiDisabled = false;
-  const char* disableAutoXgmi = mori::LinkEnv("MORI_DISABLE_AUTO_" MORI_LINK_NAME, "MORI_DISABLE_AUTO_XGMI");
+  const char* disableAutoXgmi = std::getenv("MORI_DISABLE_AUTO_" MORI_LINK_NAME);
   if (disableAutoXgmi != nullptr) {
     isAutoXgmiDisabled = disableAutoXgmi[0] != '\0' && disableAutoXgmi[0] != '0';
     if (isAutoXgmiDisabled) {

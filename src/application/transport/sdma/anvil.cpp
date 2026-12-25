@@ -316,16 +316,23 @@ int AnvilLib::getOamId(int deviceId) {
     return xgmi_physical_id;
   }
 
+  // DTK builds can identify the link even if the device is no longer queryable.
+#if MORI_USE_DTK
+  constexpr bool isHcu = true;
+#else
+  bool isHcu = false;
   hipDeviceProp_t properties{};
   if (hipGetDeviceProperties(&properties, deviceId) == hipSuccess) {
     std::string_view arch{properties.gcnArchName};
     arch = arch.substr(0, arch.find(':'));
-    if (arch == "gfx936" || arch == "gfx938" || arch == "gfx946") {
-      throw std::runtime_error(
-          (opened ? "Failed to read the HSL physical ID for HCU at PCI address "
-                  : "Failed to open the HSL topology file for HCU at PCI address ") +
-          busId);
-    }
+    isHcu = arch == "gfx936" || arch == "gfx938" || arch == "gfx946";
+  }
+#endif
+  if (isHcu) {
+    throw std::runtime_error(
+        (opened ? "Failed to read the HSL physical ID for HCU at PCI address "
+                : "Failed to open the HSL topology file for HCU at PCI address ") +
+        busId);
   }
 
   if (opened) {

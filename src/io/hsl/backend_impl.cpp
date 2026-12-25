@@ -20,7 +20,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 #include "mori/utils/link_label.hpp"
-#include "src/io/xgmi/backend_impl.hpp"
+#include "src/io/hsl/backend_impl.hpp"
 
 #include <limits.h>
 #include <unistd.h>

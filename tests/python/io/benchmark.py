@@ -19,6 +19,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+from tests.python.link_env import LINK_NAME
 from tests.python.utils import get_free_port, TorchDistContext
 import torch
 import torch.distributed as dist
@@ -40,15 +41,14 @@ import time
 from prettytable import PrettyTable
 
 
-_sdk = os.environ.get("ROCM_PATH") or os.environ.get("HIP_PATH") or "/opt/dtk"
-_LINK = "hsl" if os.path.isfile(os.path.join(_sdk, ".dtk_version")) else "xgmi"
+_LINK = LINK_NAME.lower()
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Benchmark MORI-IO")
     parser.add_argument(
         "--backend",
-        type=lambda value: _LINK if value in ("hsl", "xgmi") else value,
+        type=lambda value: _LINK if value == "hsl" else value,
         choices=["rdma", _LINK],
         default="rdma",
         help=f"Backend type: 'rdma' for cross-node, '{_LINK}' for intra-node GPU-to-GPU (default: rdma)",
@@ -207,14 +207,13 @@ def parse_args():
         help="Log level options: 'trace', 'debug', 'info', 'warning', 'error', 'critical'",
     )
 
-    # Keep the alternate spelling out of the platform-specific help.
-    alias = "xgmi" if _LINK == "hsl" else "hsl"
-    parser.add_argument(
-        f"--{alias}-multiprocess",
-        dest="xgmi_multiprocess",
-        action="store_true",
-        help=argparse.SUPPRESS,
-    )
+    if _LINK == "xgmi":
+        parser.add_argument(
+            "--hsl-multiprocess",
+            dest="xgmi_multiprocess",
+            action="store_true",
+            help=argparse.SUPPRESS,
+        )
     args = parser.parse_args()
     if args.backend == "hsl":
         args.backend = "xgmi"

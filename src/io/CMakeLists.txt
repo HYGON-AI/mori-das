@@ -5,8 +5,8 @@ add_library(
   rdma/backend_impl.cpp
   rdma/executor.cpp
   rdma/common.cpp
-  xgmi/backend_impl.cpp
-  xgmi/hip_resource_pool.cpp)
+  hsl/backend_impl.cpp
+  hsl/hip_resource_pool.cpp)
 
 target_include_directories(mori_io PUBLIC ${CMAKE_SOURCE_DIR}/include)
 target_include_directories(mori_io PUBLIC ${CMAKE_SOURCE_DIR})
