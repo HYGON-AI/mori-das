@@ -172,6 +172,19 @@ def _atomic_output(path: Path):
         tmp.unlink(missing_ok=True)
 
 
+def _run_build_tool(cfg: BuildConfig, cmd: list[str]) -> None:
+    if not cfg.use_dtk:
+        subprocess.check_call(cmd, stderr=subprocess.STDOUT)
+        return
+    # Preserve diagnostics without echoing the full toolchain command in tracebacks.
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    if result.stdout:
+        text = result.stdout.decode(errors="replace")
+        print(re.sub("amd", "hcu", text, flags=re.I), end="", file=sys.stderr)
+    if result.returncode:
+        raise RuntimeError(f"HIP build step {Path(cmd[0]).name} failed for {cfg.arch} (exit {result.returncode})")
+
+
 def _hipcc_device_bc(
     cfg: BuildConfig,
     source: Path,
@@ -194,6 +207,7 @@ def _hipcc_device_bc(
         "-O2",
         "-D__HIP_PLATFORM_AMD__",
         "-DHIP_ENABLE_WARP_SYNC_BUILTINS",
+        *(["-DMORI_USE_DTK=1"] if cfg.use_dtk else []),
         *_nic_defines(),
         *_ccqe_defines(),
         *_profiler_defines(),
@@ -204,13 +218,13 @@ def _hipcc_device_bc(
         cmd.extend(["-I", str(d)])
     cmd.extend([str(source), "-o", str(output)])
 
-    subprocess.check_call(cmd, stderr=subprocess.STDOUT)
+    _run_build_tool(cfg, cmd)
 
 
 def _llvm_link(cfg: BuildConfig, inputs: list[Path], output: Path) -> None:
     """Link multiple .bc files into one."""
     cmd = [cfg.llvm_link] + [str(p) for p in inputs] + ["-o", str(output)]
-    subprocess.check_call(cmd, stderr=subprocess.STDOUT)
+    _run_build_tool(cfg, cmd)
 
 
 def _strip_lifetime_intrinsics(cfg: BuildConfig, bc_in: Path, bc_out: Path) -> None:
@@ -547,6 +561,7 @@ def _hipcc_genco(
         *_debuginfo_flags(),
         "-D__HIP_PLATFORM_AMD__",
         "-DHIP_ENABLE_WARP_SYNC_BUILTINS",
+        *(["-DMORI_USE_DTK=1"] if cfg.use_dtk else []),
         *_nic_defines(),
         *_ccqe_defines(),
         *_profiler_defines(),
@@ -558,7 +573,7 @@ def _hipcc_genco(
         cmd.extend(["-I", str(d)])
     with _atomic_output(output) as tmp_out:
         cmd.extend([str(source), "-o", str(tmp_out)])
-        subprocess.check_call(cmd, stderr=subprocess.STDOUT)
+        _run_build_tool(cfg, cmd)
 
 
 _PARALLEL_KERNEL_GROUPS: dict[str, list[str]] = {
@@ -570,13 +585,14 @@ _PARALLEL_KERNEL_GROUPS: dict[str, list[str]] = {
 
 def _compile_one_genco(args: tuple) -> str:
     """Worker for parallel genco compilation."""
-    kernel_name, arch, rocm_path, hipcc, include_dirs_str, output_path = args
+    kernel_name, arch, rocm_path, hipcc, include_dirs_str, output_path, use_dtk = args
     cfg_local = BuildConfig(
         arch=arch,
         rocm_path=rocm_path,
         hipcc=hipcc,
         llvm_link="",
         opt="",
+        use_dtk=use_dtk,
     )
     mori_root = get_mori_source_root()
     source = mori_root / "src" / "ops" / "kernels" / f"{kernel_name}.hip"
@@ -663,6 +679,7 @@ def compile_genco(
                     cfg.hipcc,
                     include_strs,
                     str(cache_dir / f"{k}.hsaco"),
+                    cfg.use_dtk,
                 )
                 for k in sub_kernels
             ]

@@ -347,8 +347,8 @@ void* Allocate(size_t size, int device) {
   GemCreate gc{};
   gc.in = {e.size, kAlign, kAmdgpuGemDomainVram, 0};
   if (ioctl(e.renderFd, kIoctlAmdgpuGemCreate, &gc) != 0) {
-    MORI_APP_ERROR("HIP GEM allocator: DRM_IOCTL_AMDGPU_GEM_CREATE of {} bytes on device {}: {}",
-                   e.size, device, strerror(errno));
+    MORI_APP_ERROR("HIP GEM allocator: DRM GEM allocation of {} bytes on device {}: {}", e.size,
+                   device, strerror(errno));
     return nullptr;
   }
   e.handle = gc.out.handle;

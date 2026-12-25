@@ -137,7 +137,7 @@ GPU_INFO=$($_SSH "${USER_NAME}@${NODE0}" \
 
 # ---- Summary header ----
 printf "%-10s %-12s %-10s %-10s %-12s %-12s %-12s %-12s %-20s\n" \
-    "tokens" "dtype" "phase" "rdma_bw" "xgmi_bw" "ll_bw" "latency_us" "metric" "config" \
+    "tokens" "dtype" "phase" "rdma_bw" "hsl_bw" "ll_bw" "latency_us" "metric" "config" \
     > "$SUMMARY"
 
 IFS=',' read -ra TOKEN_ARRAY <<< "$TOKENS"
@@ -261,8 +261,8 @@ for line in lines:
     m = re.match(r'\|\s*(Best|Worst|Average)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|\s*([\d.]+)\s*\|', line)
     if m and phase:
         metric = m.group(1).lower()
-        rdma, xgmi, ll, lat = m.group(2), m.group(3), m.group(4), m.group(5)
-        print(f'{tokens:<10} {dtype:<12} {phase:<10} {rdma:<10} {xgmi:<12} {ll:<12} {lat:<12} {metric:<12} {cfg}')
+        rdma, hsl, ll, lat = m.group(2), m.group(3), m.group(4), m.group(5)
+        print(f'{tokens:<10} {dtype:<12} {phase:<10} {rdma:<10} {hsl:<12} {ll:<12} {lat:<12} {metric:<12} {cfg}')
 " "$RAW_FILE" "$NTOKENS" "$DTYPE" >> "$SUMMARY" 2>/dev/null || true
 
         echo "" | tee -a "$LOG"

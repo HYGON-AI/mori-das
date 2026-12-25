@@ -157,20 +157,27 @@ def _jit_ext():
     logger.info("compiling mori_torch_symm from %s", source)
     # libmori_cco sits in the package directory, wherever mori was installed.
     pkg = str(Path(__file__).resolve().parent.parent)
-    return load(
-        name="mori_torch_symm",
-        sources=[str(source)],
-        extra_include_paths=[str(root / "include"), f"{rocm}/include"],
-        extra_cflags=flags,
-        extra_ldflags=[
-            f"-L{rocm}/lib",
-            "-lamdhip64",
-            "-lc10_hip",
-            f"-L{pkg}",
-            "-lmori_cco",
-            f"-Wl,-rpath,{pkg}",
-        ],
-    )
+    try:
+        return load(
+            name="mori_torch_symm",
+            sources=[str(source)],
+            extra_include_paths=[str(root / "include"), f"{rocm}/include"],
+            extra_cflags=flags,
+            extra_ldflags=[
+                f"-L{rocm}/lib",
+                "-lamdhip64",
+                "-lc10_hip",
+                f"-L{pkg}",
+                "-lmori_cco",
+                f"-Wl,-rpath,{pkg}",
+            ],
+        )
+    except RuntimeError as exc:
+        if not (Path(rocm) / ".dtk_version").is_file():
+            raise
+        import re
+
+        raise RuntimeError(re.sub("amd", "hcu", str(exc), flags=re.I)) from None
 
 
 def _ext():

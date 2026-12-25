@@ -48,7 +48,7 @@ hipDataType IntToHipDataType(int dtype) {
       return HIP_R_8F_E4M3;
     case 3:
       return HIP_R_8F_E4M3_FNUZ;
-#if __has_include(<hip/hip_ext_ocp.h>)
+#ifdef MORI_HAVE_HIP_FP4_DATATYPE
     case 5:
       return HIP_R_4F_E2M1;
 #endif

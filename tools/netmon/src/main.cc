@@ -19,7 +19,7 @@
 // LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
-// ainic-netmon: millisecond-level counter collector for AMD AINIC (ionic).
+// ainic-netmon: millisecond-level counter collector for AINIC (ionic).
 #include <unistd.h>
 
 #include <cstdio>
@@ -44,7 +44,7 @@ namespace {
 constexpr uint64_t kNetlinkTimeoutNs = 2000000000ull;
 const std::array<uint8_t, 2> kDefaultIpcPort = {0x01, 0x11};
 
-const char* kUsage = R"(ainic-netmon: millisecond-level counter collector for AMD AINIC (ionic)
+const char* kUsage = R"(ainic-netmon: millisecond-level counter collector for AINIC (ionic)
 
 usage:
   ainic-netmon list [--json]           NICs, mapping and available sources

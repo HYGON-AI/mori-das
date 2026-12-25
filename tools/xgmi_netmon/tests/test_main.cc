@@ -88,7 +88,7 @@ const uint8_t* U8(const std::string& s) { return reinterpret_cast<const uint8_t*
 struct TempDir {
   fs::path path;
   TempDir() {
-    char tmpl[] = "/tmp/xgmi_netmon_test_XXXXXX";
+    char tmpl[] = "/tmp/netmon_test_XXXXXX";
     path = mkdtemp(tmpl);
   }
   ~TempDir() { fs::remove_all(path); }
@@ -278,7 +278,7 @@ void TestLayoutErrors() {
   enc = (enc & ~(0xFull << 20)) | (4ull << 20);  // claim u32
   std::memcpy(&raw[376 - 8], &enc, 8);
   CHECK(!ParseLayout(U8(raw), raw.size(), &l, &err) &&
-        err.find("xgmi_read_data_acc") != std::string::npos);
+        err.find("link_read_data_acc") != std::string::npos);
 
   CHECK(!ParseLayout(U8(raw), 3, &l, &err));
 }
@@ -417,7 +417,7 @@ void TestRecordingFile() {
 
   std::ofstream(path, std::ios::binary) << std::string(600, 'x');
   CHECK(!ReadRecording(path, &rh, &got, &partial, &err) &&
-        err.find("not an xgmi-netmon") != std::string::npos);
+        err.find("not a valid link recording") != std::string::npos);
 }
 
 void TestRing() {
@@ -582,6 +582,7 @@ void TestRecordEndToEnd() {
       CHECK(recs[0].s.fw == 189831201677852ull && recs[0].t1_mono_ns >= recs[0].t0_mono_ns);
   }
   const std::string meta = ReadFile((dir / "xgmi_meta.json").string());
+  CHECK(meta.find("\"tool\": \"" LINK_RECORDER "\"") != std::string::npos);
   CHECK(meta.find("\"status\": \"complete\"") != std::string::npos);
   CHECK(meta.find("\"peers\": {\"5\": 1}") != std::string::npos);
   CHECK(fs::exists(dir / "xgmi.lock"));
@@ -603,7 +604,7 @@ int main() {
       {"layout v1.8", TestLayoutV18},
       {"layout v1.9", TestLayoutV19},
       {"layout errors", TestLayoutErrors},
-      {"xgmi_port_num", TestPortNum},
+      {"peer_port_num", TestPortNum},
       {"discover", TestDiscover},
       {"rates", TestRates},
       {"rates bad snapshots", TestRatesBadSnapshots},

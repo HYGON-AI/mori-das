@@ -19,6 +19,7 @@
 # LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 # OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 # SOFTWARE.
+import logging
 import os
 import re
 import subprocess
@@ -42,7 +43,62 @@ try:
 except ImportError:
     _HAVE_CYTHON = False
 
-_supported_arch_list = ["gfx942", "gfx950", "gfx1250", "gfx1250-strict"]
+_amd_supported_arch_list = ["gfx942", "gfx950", "gfx1250", "gfx1250-strict"]
+_dtk_supported_arch_list = ["gfx936", "gfx938"]
+
+
+def _hip_sdk_root() -> Path:
+    return Path(
+        os.environ.get("ROCM_PATH") or os.environ.get("HIP_PATH") or "/opt/rocm"
+    ).resolve()
+
+
+_DTK_BUILD = (_hip_sdk_root() / ".dtk_version").is_file()
+
+
+def _display_build_line(text: str) -> str:
+    # Map diagnostics only. Never edit argv, linker inputs or packaged paths.
+    text = re.sub("xgmi", "hsl", text, flags=re.IGNORECASE)
+    return re.sub("amd", "hcu", text, flags=re.IGNORECASE)
+
+
+def _display_build_record(record):
+    record.msg = _display_build_line(record.getMessage())
+    record.args = ()
+    return True
+
+
+def _build_command(cmd, **kwargs):
+    if not _DTK_BUILD:
+        return subprocess.check_call(cmd, **kwargs)
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **kwargs) as proc:
+        for line in proc.stdout:
+            print(_display_build_line(line.decode(errors="replace")), end="", flush=True)
+        status = proc.wait()
+    if status:
+        raise subprocess.CalledProcessError(status, [_display_build_line(str(arg)) for arg in cmd])
+    return status
+
+
+def _detect_hip_sdk_kind(rocm_path: Path | None = None) -> str:
+    """Return ``dtk`` or ``other`` using the repository's shared detector."""
+    sdk_root = rocm_path or _hip_sdk_root()
+    helper = Path(__file__).parent / "tools" / "detect_hip_sdk.sh"
+    try:
+        return subprocess.check_output(
+            ["bash", str(helper), str(sdk_root)],
+            text=True,
+            stderr=subprocess.PIPE,
+        ).strip()
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.strip() or f"detector exited with status {exc.returncode}"
+        raise RuntimeError(f"HIP SDK detection failed: {detail}") from exc
+
+
+def _supported_arch_list(rocm_path: Path | None = None) -> list[str]:
+    if _detect_hip_sdk_kind(rocm_path) == "dtk":
+        return list(_dtk_supported_arch_list)
+    return list(_amd_supported_arch_list)
 
 _REQUIRED_SYSTEM_DEPS: list = []
 
@@ -280,7 +336,7 @@ def _invalidate_cmake_cache_if_changed(cmake_cache: "Path", cmake_args: list) ->
             shutil.rmtree(cmake_files)
 
 
-def _detect_local_gpu_arch() -> str | None:
+def _detect_local_gpu_arch(supported_archs: list[str]) -> str | None:
     """Auto-detect the GPU architecture on the current machine."""
     rocm_path = os.environ.get("ROCM_PATH", "/opt/rocm")
     enumerator = os.path.join(rocm_path, "bin", "rocm_agent_enumerator")
@@ -292,7 +348,7 @@ def _detect_local_gpu_arch() -> str | None:
                 if (
                     line.startswith("gfx")
                     and line != "gfx000"
-                    and line in _supported_arch_list
+                    and line in supported_archs
                 ):
                     return line
         except subprocess.CalledProcessError:
@@ -305,11 +361,30 @@ def _get_gpu_archs() -> str:
 
     Priority: MORI_GPU_ARCHS > local GPU > PYTORCH_ROCM_ARCH / GPU_ARCHS > fat binary default.
     """
+    sdk_kind = _detect_hip_sdk_kind()
+    supported_archs = (
+        list(_dtk_supported_arch_list)
+        if sdk_kind == "dtk"
+        else list(_amd_supported_arch_list)
+    )
+
     mori_gpu_archs = os.environ.get("MORI_GPU_ARCHS", None)
     if mori_gpu_archs:
+        if sdk_kind == "dtk":
+            requested = [
+                item.split(":", 1)[0]
+                for item in mori_gpu_archs.replace(" ", ";").split(";")
+                if item
+            ]
+            invalid = [item for item in requested if item not in supported_archs]
+            if invalid:
+                raise RuntimeError(
+                    "MORI_GPU_ARCHS contains targets not supported by the "
+                    f"DTK/HCU adaptation: {invalid}; supported: {supported_archs}"
+                )
         return mori_gpu_archs
 
-    local_arch = _detect_local_gpu_arch()
+    local_arch = _detect_local_gpu_arch(supported_archs)
     if local_arch:
         return local_arch
 
@@ -321,12 +396,12 @@ def _get_gpu_archs() -> str:
 
     if archs:
         arch_list = archs.replace(" ", ";").split(";")
-        valid_arch_list = list(set(_supported_arch_list) & set(arch_list))
+        valid_arch_list = list(set(supported_archs) & set(arch_list))
         if valid_arch_list:
             return ";".join(valid_arch_list)
 
     # gfx1250-strict only by name or detection: older toolchains reject the target.
-    fat = [a for a in _supported_arch_list if not a.endswith("-strict")]
+    fat = [a for a in supported_archs if not a.endswith("-strict")]
     print(f"[mori] No GPU arch specified — building fat binary for {fat}")
     return ";".join(fat)
 
@@ -401,6 +476,12 @@ def _copy_jit_sources(root_dir: Path) -> None:
     profiler_tools_src = root_dir / "tools" / "profiler"
     if profiler_tools_src.is_dir():
         _copytree(profiler_tools_src, jit_dir / "tools" / "profiler")
+
+    sdk_detector = root_dir / "tools" / "detect_hip_sdk.sh"
+    if sdk_detector.is_file():
+        tools_dst = jit_dir / "tools"
+        tools_dst.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(sdk_detector, tools_dst / sdk_detector.name)
 
 
 def _build_cco_bitcode(root_dir: Path) -> None:
@@ -612,6 +693,10 @@ def _setup_spdk(root_dir: Path) -> None:
 
 class CMakeBuild(build_ext):
     def run(self) -> None:
+        # setuptools configures its log handlers after setup() is called.
+        if _DTK_BUILD:
+            for handler in logging.getLogger().handlers:
+                handler.addFilter(_display_build_record)
         try:
             subprocess.check_output(["cmake", "--version"])
         except OSError as exn:
@@ -869,8 +954,8 @@ class CMakeBuild(build_ext):
             cmake_args.append("-DCMAKE_CXX_COMPILER_LAUNCHER=ccache")
 
         _invalidate_cmake_cache_if_changed(cmake_cache, cmake_args)
-        subprocess.check_call(cmake_args)
-        subprocess.check_call(
+        _build_command(cmake_args)
+        _build_command(
             ["cmake", "--build", ".", "-j", f"{os.cpu_count()}"], cwd=str(build_dir)
         )
 
@@ -986,16 +1071,18 @@ class CMakeBuild(build_ext):
                 if stale.exists():
                     stale.unlink()
 
-        # xgmi-netmon (tools/xgmi_netmon): shipped as mori/bin/xgmi-netmon, run through the
-        # `xgmi-netmon` / `mori xgmi-netmon` entry points. Removed again when
-        # BUILD_XGMI_NETMON=OFF.
-        xgmi_src = build_dir / "tools/xgmi_netmon/xgmi-netmon"
-        xgmi_dst = root_dir / "python/mori/bin/xgmi-netmon"
+        # Package only the native recorder. Both command aliases launch it.
+        recorder = "hsl-netmon" if _detect_hip_sdk_kind() == "dtk" else "xgmi-netmon"
+        xgmi_src = build_dir / "tools/xgmi_netmon" / recorder
+        xgmi_dst = root_dir / "python/mori/bin" / recorder
+        for other in {"hsl-netmon", "xgmi-netmon"} - {recorder}:
+            (xgmi_dst.parent / other).unlink(missing_ok=True)
+            (build_lib / "mori/bin" / other).unlink(missing_ok=True)
         if build_xgmi_netmon == "ON":
             if not xgmi_src.exists():
                 raise RuntimeError(
-                    f"BUILD_XGMI_NETMON=ON but {xgmi_src} was not built; refusing to "
-                    "produce a wheel without xgmi-netmon (set BUILD_XGMI_NETMON=OFF to "
+                    f"The requested {recorder} executable was not built; refusing to "
+                    "produce a wheel without the link recorder (disable it to "
                     "leave it out)"
                 )
             xgmi_dst.parent.mkdir(parents=True, exist_ok=True)
@@ -1003,7 +1090,7 @@ class CMakeBuild(build_ext):
             os.chmod(xgmi_dst, 0o755)
         else:
             # Also drop a copy staged by an earlier BUILD_XGMI_NETMON=ON build in build_lib.
-            for stale in (xgmi_dst, build_lib / "mori/bin/xgmi-netmon"):
+            for stale in (xgmi_dst, build_lib / "mori/bin" / recorder):
                 if stale.exists():
                     stale.unlink()
 
@@ -1083,7 +1170,7 @@ def _try_precompile(root_dir: Path) -> None:
     either waits for the background compile to finish, or compiles the kernel
     itself (the background process will skip already-compiled kernels).
     """
-    if _detect_local_gpu_arch() is None:
+    if _detect_local_gpu_arch(_supported_arch_list()) is None:
         print("[mori] No GPU detected — skipping kernel precompilation")
         return
     rocm_path = os.environ.get("ROCM_PATH", "/opt/rocm")
@@ -1195,6 +1282,7 @@ def _cco_extension() -> list:
     ext = Extension(
         "mori.cco.cco",
         sources=["python/mori/cco/cco.pyx"],
+        define_macros=[("MORI_USE_DTK", str(int(_DTK_BUILD)))],
         language="c++",
         include_dirs=include_dirs,
         library_dirs=library_dirs,
@@ -1233,6 +1321,7 @@ def _torch_symm_extension():
     ext = _TorchCppExtension(
         name="mori.mori_torch_symm",
         sources=["src/allocator/symm_backend.cpp"],
+        define_macros=[("MORI_USE_DTK", str(int(_DTK_BUILD)))],
         include_dirs=[str(_root_dir.resolve() / "include"), f"{rocm}/include"],
         # libmori_cco is the peer-exchange half of the backend; it lands next to this
         # module in the package, hence the $ORIGIN runpath.
@@ -1276,6 +1365,7 @@ mori_package_data = [
     "umbp_master",
     "umbp_standalone_server",
     "bin/ainic-netmon",  # optional: absent when BUILD_NETMON=OFF
+    "bin/hsl-netmon",
     "bin/xgmi-netmon",  # optional: absent when BUILD_XGMI_NETMON=OFF
     "_jit-sources/include/**/*.hpp",
     "_jit-sources/include/**/*.h",
@@ -1287,6 +1377,7 @@ mori_package_data = [
     "_jit-sources/3rdparty/**/*.h",
     "_jit-sources/3rdparty/**/*.hpp",
     "_jit-sources/tools/**/*.py",
+    "_jit-sources/tools/**/*.sh",
     "ops/tuning_configs/*.json",
     "ops/dispatch_combine_v2/tuning_configs/*.csv",
     "io/sim_catalog.yaml",  # MORI_IO_SIM_CATALOG timing for measured hardware

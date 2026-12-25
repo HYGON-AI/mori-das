@@ -1,4 +1,4 @@
-num_experts,topk,phase,dtype,hidden_dim,num_tokens,block_num,rdma_block_num,warp_per_block,active_qps,combine_load_first,avg_latency_us,bandwidth_gbps,avg_rdma_bandwidth_gbps,avg_xgmi_bandwidth_gbps,avg_ll_bandwidth_gbps,bandwidth_metric
+num_experts,topk,phase,dtype,hidden_dim,num_tokens,block_num,rdma_block_num,warp_per_block,active_qps,combine_load_first,avg_latency_us,bandwidth_gbps,avg_rdma_bandwidth_gbps,avg_hsl_bandwidth_gbps,avg_ll_bandwidth_gbps,bandwidth_metric
 256,6,dispatch,bf16,7168,64,16,8,8,,,110.44,16.48,16.48,43.62,49.85,grand_mean
 256,6,dispatch,bf16,7168,128,32,16,8,,,110.27,33.11,33.11,87.35,96.11,grand_mean
 256,6,dispatch,bf16,7168,256,96,64,8,,,160.05,45.52,45.52,120.01,131.48,grand_mean

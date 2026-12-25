@@ -41,7 +41,7 @@
 # that are close but not identical, so LATENCY is the number to compare across
 # implementations and bandwidth is best read WITHIN one. Both are recorded.
 #   * bench_ep.py (v2):  recv_tokens * hidden * elem_size / time, per rank.
-#   * the v1 harness:    its "XGMI Bandwidth" column, averaged over ranks.
+#   * the v1 harness:    its "HSL Bandwidth" column, averaged over ranks.
 # Recomputing the v1 column by hand lands within ~3% of the v2 definition at
 # the same point, which is why they are tabulated side by side at all.
 # ==========================================================================
@@ -356,7 +356,7 @@ for path in sorted(raw.glob("v2_*.txt")):
 
 # ---- v1: scrape the table ----
 # Section header, then the Average row of that section. The columns are
-# RDMA | XGMI | LL | Latency; XGMI is the one whose numerator matches the v2
+# RDMA | HSL | LL | Latency; HSL is the one whose numerator matches the v2
 # definition closely enough to tabulate beside it.
 _SECTION = re.compile(r"\|\s+(Dispatch|Combine) Performance")
 _AVERAGE = re.compile(
@@ -376,7 +376,7 @@ for path in sorted(raw.glob("v1_asyncll_*.txt")):
         if section:
             a = _AVERAGE.search(line)
             if a:
-                found[section] = {"xgmi_gbps": float(a.group(2)), "us": float(a.group(4))}
+                found[section] = {"hsl_gbps": float(a.group(2)), "us": float(a.group(4))}
                 section = None
     e2e = _E2E.search(text)
     if not found:
@@ -389,10 +389,10 @@ for path in sorted(raw.glob("v1_asyncll_*.txt")):
             "dispatch_us": found.get("dispatch", {}).get("us"),
             "combine_us": found.get("combine", {}).get("us"),
             "pair_us": float(e2e.group(1)) if e2e else None,
-            "dispatch_gbps": found.get("dispatch", {}).get("xgmi_gbps"),
-            "combine_gbps": found.get("combine", {}).get("xgmi_gbps"),
+            "dispatch_gbps": found.get("dispatch", {}).get("hsl_gbps"),
+            "combine_gbps": found.get("combine", {}).get("hsl_gbps"),
             "recv_tokens": None,
-            "bw_definition": "XGMI column, rank-average (v1 harness)",
+            "bw_definition": "HSL column, rank-average (v1 harness)",
         }
     )
 

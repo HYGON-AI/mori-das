@@ -175,6 +175,7 @@ def _compile_flags(arch: str) -> "list[str]":
         "-D__HIP_PLATFORM_AMD__",
         "-DHIP_ENABLE_WARP_SYNC_BUILTINS",
         "-DBUILD_CCO_SDMA=1",
+        *(["-DMORI_USE_DTK=1"] if arch in ("gfx936", "gfx938") else []),
     ]
 
 
@@ -319,13 +320,13 @@ def _nic_params_ir(ir_text: str, provider: int, ccqe: int) -> str:
 
 def _toolchain(rocm_path: "str | None" = None) -> "tuple[str, str]":
     """(hipcc, opt). Raises FileNotFoundError when ROCm's compiler is missing."""
-    from mori.jit.config import _find_tool
+    from mori.jit.config import _find_tool, detect_hip_sdk_kind
 
     rocm_path = rocm_path or os.environ.get("ROCM_PATH", "/opt/rocm")
     hipcc = os.path.join(rocm_path, "bin", "hipcc")
     if not os.path.isfile(hipcc):
         raise FileNotFoundError(f"hipcc not found at {hipcc}")
-    return hipcc, _find_tool(rocm_path, "opt")
+    return hipcc, _find_tool(rocm_path, "opt", use_dtk=detect_hip_sdk_kind(rocm_path) == "dtk")
 
 
 def _toolchain_id(hipcc: str) -> str:
@@ -533,7 +534,7 @@ def get_bitcode_path(cov: "int | None" = None) -> str:
 
 def main(argv: "list[str] | None" = None) -> int:
     """`python -m mori.cco.device.aot`: build the bitcode ahead of time."""
-    from mori.jit.config import _SUPPORTED_ARCHS, _match_archs, detect_gpu_arch
+    from mori.jit.config import _match_archs, detect_gpu_arch, supported_archs
 
     parser = argparse.ArgumentParser(
         prog="python -m mori.cco.device.aot",
@@ -542,9 +543,8 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument(
         "--arch",
         nargs="+",
-        choices=_SUPPORTED_ARCHS,
         metavar="ARCH",
-        help=f"GPU archs to build, from {_SUPPORTED_ARCHS} "
+        help="GPU archs supported by the selected HIP SDK "
         "(default: MORI_GPU_ARCHS, else this machine's GPU)",
     )
     parser.add_argument(
@@ -562,10 +562,14 @@ def main(argv: "list[str] | None" = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    archs = args.arch or _match_archs(os.environ.get("MORI_GPU_ARCHS", ""))
+    sdk = args.rocm_path or os.environ.get("ROCM_PATH", "/opt/rocm")
+    supported = supported_archs(sdk)
+    archs = args.arch or _match_archs(os.environ.get("MORI_GPU_ARCHS", ""), supported)
+    if any(arch not in supported for arch in archs):
+        parser.error(f"unsupported architecture for {sdk}, choose from {supported}")
     if not archs:
         try:
-            archs = [detect_gpu_arch(os.environ.get("ROCM_PATH", "/opt/rocm"))]
+            archs = [detect_gpu_arch(sdk)]
         except RuntimeError:
             parser.error("no GPU detected: name the archs with --arch")
     root = args.out or default_aot_dir()

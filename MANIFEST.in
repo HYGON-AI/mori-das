@@ -7,6 +7,7 @@ prune 3rdparty/msgpack-c/.git
 include CMakeLists.txt
 recursive-include src CMakeLists.txt
 include tools/build_shmem_bitcode.sh
+include tools/detect_hip_sdk.sh
 include tools/env_check.sh
 include tools/env_setup.sh
 include tools/diagnose_env.sh

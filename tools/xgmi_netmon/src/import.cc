@@ -63,7 +63,7 @@ bool LoadDir(const std::string& dir, HostRecording* out, std::string* err) {
   }
   closedir(d);
   if (files.empty()) {
-    *err = dir + ": no xgmi_gpu<N>.bin files";
+    *err = dir + ": no GPU recording files";
     return false;
   }
   std::sort(files.begin(), files.end());
@@ -136,7 +136,7 @@ int RunImport(const ImportOptions& opt) {
     if (has && !opt.replace) {
       std::fprintf(
           stderr,
-          "error: VictoriaMetrics already has xgmi data for experiment \"%s\", host \"%s\" "
+          "error: VictoriaMetrics already has link data for experiment \"%s\", host \"%s\" "
           "(e.g. from the live push); use --replace to replace it\n",
           experiment.c_str(), h.host.c_str());
       return 1;

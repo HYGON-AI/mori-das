@@ -43,6 +43,7 @@
 #include "mori/application/utils/check.hpp"
 #include "mori/io/io.hpp"
 #include "mori/utils/host_utils.hpp"
+#include "mori/utils/link_label.hpp"
 #include "src/io/rdma/backend_impl.hpp"
 #include "src/io/rdma/common.hpp"
 
@@ -1369,8 +1370,8 @@ void CaseCreateBackendRdmaThrowsByDefaultWhenNoRdmaDevice() {
   Require(threw,
           "CreateBackend(RDMA) must throw when no RDMA device is available and fallback is not "
           "explicitly enabled");
-  Require(what.find("MORI_DISABLE_AUTO_XGMI=0") != std::string::npos,
-          "no-RDMA error should mention MORI_DISABLE_AUTO_XGMI=0; got: " + what);
+  Require(what.find("MORI_DISABLE_AUTO_" MORI_LINK_NAME "=0") != std::string::npos,
+          "no-RDMA error should mention MORI_DISABLE_AUTO_" MORI_LINK_NAME "=0; got: " + what);
 }
 
 void CaseCreateBackendRdmaFallsBackToXgmiWhenOptedIn() {
@@ -1382,14 +1383,14 @@ void CaseCreateBackendRdmaFallsBackToXgmiWhenOptedIn() {
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
   cfg.port = 0;
-  IOEngine engine("test_rdma_fallback_to_xgmi", cfg);
+  IOEngine engine("test_rdma_fallback_to_peer_link", cfg);
 
   RdmaBackendConfig rdmaCfg{};
   engine.CreateBackend(BackendType::RDMA, rdmaCfg);
 
   EngineDesc desc = engine.GetEngineDesc();
   Require(desc.port == internal::kXgmiOnlyFallbackPlaceholderPort,
-          "XGMI-only fallback should set engine_desc.port to sentinel; got " +
+          MORI_LINK_NAME "-only fallback should set engine_desc.port to sentinel; got " +
               std::to_string(desc.port));
 
   engine.CreateBackend(BackendType::RDMA, rdmaCfg);
@@ -1401,7 +1402,8 @@ void CaseCreateBackendRdmaFallsBackToXgmiWhenOptedIn() {
 
 void CaseCreateBackendRdmaThrowsWhenOptedInButNoXgmi() {
   if (GetGpuCount() != 0) {
-    throw TestSkip("requires a no-GPU host to deterministically exercise no-XGMI fallback failure");
+    throw TestSkip("requires a no-GPU host to deterministically exercise no-" MORI_LINK_NAME
+                   " fallback failure");
   }
 
   ScopedEnvVar noRdma("MORI_RDMA_DEVICES", kNoRdmaDeviceFilter);
@@ -1410,7 +1412,7 @@ void CaseCreateBackendRdmaThrowsWhenOptedInButNoXgmi() {
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
   cfg.port = 0;
-  IOEngine engine("test_no_rdma_no_xgmi", cfg);
+  IOEngine engine("test_no_rdma_no_peer_link", cfg);
 
   RdmaBackendConfig rdmaCfg{};
   bool threw = false;
@@ -1422,9 +1424,10 @@ void CaseCreateBackendRdmaThrowsWhenOptedInButNoXgmi() {
     what = e.what();
   }
 
-  Require(threw, "CreateBackend(RDMA) must throw when neither RDMA nor XGMI is usable");
-  Require(what.find("XGMI") != std::string::npos || what.find("GPU P2P") != std::string::npos,
-          "no-XGMI error should mention XGMI/GPU P2P; got: " + what);
+  Require(threw, "CreateBackend(RDMA) must throw when neither RDMA nor peer access is usable");
+  Require(
+      what.find(MORI_LINK_NAME) != std::string::npos || what.find("GPU P2P") != std::string::npos,
+      "peer access error should mention the link or GPU P2P; got: " + what);
 }
 
 void CaseExplicitXgmiThenRdmaWithoutOptInStillThrows() {
@@ -1436,7 +1439,7 @@ void CaseExplicitXgmiThenRdmaWithoutOptInStillThrows() {
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
   cfg.port = 0;
-  IOEngine engine("test_explicit_xgmi_then_rdma_no_optin", cfg);
+  IOEngine engine("test_explicit_peer_link_then_rdma_no_optin", cfg);
 
   XgmiBackendConfig xgmiCfg{};
   engine.CreateBackend(BackendType::XGMI, xgmiCfg);
@@ -1451,8 +1454,8 @@ void CaseExplicitXgmiThenRdmaWithoutOptInStillThrows() {
     what = e.what();
   }
 
-  Require(threw, "explicit XGMI must not bypass the RDMA fallback env gate");
-  Require(what.find("MORI_DISABLE_AUTO_XGMI=0") != std::string::npos,
+  Require(threw, "explicit " MORI_LINK_NAME " must not bypass the RDMA fallback env gate");
+  Require(what.find("MORI_DISABLE_AUTO_" MORI_LINK_NAME "=0") != std::string::npos,
           "env-gate error should remain actionable; got: " + what);
 }
 
@@ -1465,7 +1468,7 @@ void CaseExplicitXgmiThenRdmaWithOptInRefreshesPort() {
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
   cfg.port = 0;
-  IOEngine engine("test_explicit_xgmi_then_rdma_optin", cfg);
+  IOEngine engine("test_explicit_peer_link_then_rdma_optin", cfg);
 
   XgmiBackendConfig xgmiCfg{};
   engine.CreateBackend(BackendType::XGMI, xgmiCfg);
@@ -1474,9 +1477,11 @@ void CaseExplicitXgmiThenRdmaWithOptInRefreshesPort() {
   engine.CreateBackend(BackendType::RDMA, rdmaCfg);
 
   EngineDesc desc = engine.GetEngineDesc();
-  Require(desc.port == internal::kXgmiOnlyFallbackPlaceholderPort,
-          "opted-in RDMA fallback should refresh desc.port to sentinel after explicit XGMI; got " +
-              std::to_string(desc.port));
+  Require(
+      desc.port == internal::kXgmiOnlyFallbackPlaceholderPort,
+      "opted-in RDMA fallback should refresh desc.port to sentinel after explicit " MORI_LINK_NAME
+      "; got " +
+          std::to_string(desc.port));
 }
 
 void CaseRdmaBackendRefusesSentinelPortConfig() {
@@ -1500,7 +1505,7 @@ void CaseRdmaBackendRefusesSentinelPortConfig() {
     what = e.what();
   }
 
-  Require(threw, "real RDMA backend must refuse the XGMI-only sentinel port");
+  Require(threw, "real RDMA backend must refuse the " MORI_LINK_NAME "-only sentinel port");
   Require(what.find("sentinel") != std::string::npos || what.find("reserved") != std::string::npos,
           "sentinel port error should explain that the port is reserved; got: " + what);
 }
@@ -1514,7 +1519,7 @@ void CaseSelectBackendReturnsNullForCrossNodeUnderXgmiOnly() {
   IOEngineConfig cfg{};
   cfg.host = "127.0.0.1";
   cfg.port = 0;
-  IOEngine engine("test_xgmi_only_cross_node", cfg);
+  IOEngine engine("test_peer_link_only_cross_node", cfg);
 
   RdmaBackendConfig rdmaCfg{};
   engine.CreateBackend(BackendType::RDMA, rdmaCfg);
@@ -1543,10 +1548,12 @@ void CaseSelectBackendReturnsNullForCrossNodeUnderXgmiOnly() {
   engine.Write(local.desc, 0, remote, 0, 16, &status, uid);
 
   Require(status.Code() == StatusCode::ERR_BAD_STATE,
-          "cross-node transfer under XGMI-only fallback should return ERR_BAD_STATE; got " +
+          "cross-node transfer under " MORI_LINK_NAME
+          "-only fallback should return ERR_BAD_STATE; got " +
               std::to_string(status.CodeUint32()) + ", msg='" + status.Message() + "'");
   Require(status.Message().find("No backend can handle") != std::string::npos,
-          "cross-node transfer under XGMI-only fallback should be rejected by route layer; got: " +
+          "cross-node transfer under " MORI_LINK_NAME
+          "-only fallback should be rejected by route layer; got: " +
               status.Message());
 }
 
@@ -1565,7 +1572,7 @@ void CaseRdmaBackendCanHandleRejectsSentinelPortRemote() {
   engine.CreateBackend(BackendType::RDMA, rdmaCfg);
 
   EngineDesc fakeRemote{};
-  fakeRemote.key = "remote_xgmi_only";
+  fakeRemote.key = "remote_peer_link_only";
   fakeRemote.nodeId = "remote-node";
   fakeRemote.hostname = "remote-host";
   fakeRemote.host = "10.255.255.255";
@@ -1895,7 +1902,7 @@ void CaseXgmiVisibleDeviceRegression() {
   IOEngineConfig cfg;
   cfg.host = "127.0.0.1";
   cfg.port = 0;
-  IOEngine engine("xgmi_visible_regression_engine", cfg);
+  IOEngine engine("peer_link_visible_regression_engine", cfg);
   XgmiBackendConfig xgmiCfg{};
   engine.CreateBackend(BackendType::XGMI, xgmiCfg);
 
@@ -1908,8 +1915,8 @@ void CaseXgmiVisibleDeviceRegression() {
 
   std::string err;
   Require(WaitTransferDone(&status, 5000, &err),
-          "xgmi visible-device regression transfer timeout: " + err);
-  Require(status.Succeeded(), "xgmi visible-device regression transfer failed: code=" +
+          MORI_LINK_KEY " visible-device regression transfer timeout: " + err);
+  Require(status.Succeeded(), MORI_LINK_KEY " visible-device regression transfer failed: code=" +
                                   std::to_string(status.CodeUint32()) + ", msg='" +
                                   status.Message() + "'");
 }
@@ -1928,12 +1935,12 @@ void CaseXgmiCrossEngineIpc() {
   IOEngineConfig cfgA;
   cfgA.host = "127.0.0.1";
   cfgA.port = 0;
-  auto engineA = std::make_unique<IOEngine>("xgmi_cross_A", cfgA);
+  auto engineA = std::make_unique<IOEngine>("peer_link_cross_A", cfgA);
 
   IOEngineConfig cfgB;
   cfgB.host = "127.0.0.1";
   cfgB.port = 0;
-  auto engineB = std::make_unique<IOEngine>("xgmi_cross_B", cfgB);
+  auto engineB = std::make_unique<IOEngine>("peer_link_cross_B", cfgB);
 
   XgmiBackendConfig xgmiCfg{};
   engineA->CreateBackend(BackendType::XGMI, xgmiCfg);
@@ -1958,10 +1965,11 @@ void CaseXgmiCrossEngineIpc() {
   engineA->Write(srcMem.desc, 0, dstMem.desc, 0, kSize, &status, uid);
 
   std::string err;
-  Require(WaitTransferDone(&status, 5000, &err), "xgmi cross-engine IPC transfer timeout: " + err);
-  Require(status.Succeeded(),
-          "xgmi cross-engine IPC transfer failed: code=" + std::to_string(status.CodeUint32()) +
-              ", msg='" + status.Message() + "'");
+  Require(WaitTransferDone(&status, 5000, &err),
+          MORI_LINK_KEY " cross-engine IPC transfer timeout: " + err);
+  Require(status.Succeeded(), MORI_LINK_KEY " cross-engine IPC transfer failed: code=" +
+                                  std::to_string(status.CodeUint32()) + ", msg='" +
+                                  status.Message() + "'");
 
   std::vector<uint8_t> hostBuf(kSize);
   HIP_RUNTIME_CHECK(hipSetDevice(1));
@@ -1973,7 +1981,7 @@ void CaseXgmiCrossEngineIpc() {
       break;
     }
   }
-  Require(allMatch, "xgmi cross-engine IPC data verification failed");
+  Require(allMatch, MORI_LINK_KEY " cross-engine IPC data verification failed");
 }
 
 // --------------------------------------------------------------------------
@@ -2219,7 +2227,7 @@ void CaseXgmiHiddenDeviceRejectsUnknownPeer() {
   IOEngineConfig cfg;
   cfg.host = "127.0.0.1";
   cfg.port = 0;
-  IOEngine engine("xgmi_hidden_unknown_peer_engine", cfg);
+  IOEngine engine("peer_link_hidden_unknown_peer_engine", cfg);
   XgmiBackendConfig xgmiCfg{};
   engine.CreateBackend(BackendType::XGMI, xgmiCfg);
 
@@ -2236,7 +2244,7 @@ void CaseXgmiInboundNotificationIsUnsupported() {
   IOEngineConfig cfg;
   cfg.host = "127.0.0.1";
   cfg.port = 0;
-  IOEngine engine("xgmi_semantics_engine", cfg);
+  IOEngine engine("peer_link_semantics_engine", cfg);
   XgmiBackendConfig xgmiCfg{};
   engine.CreateBackend(BackendType::XGMI, xgmiCfg);
 
@@ -2248,12 +2256,13 @@ void CaseXgmiInboundNotificationIsUnsupported() {
   engine.Write(src.desc, 0, dst.desc, 0, 64 * 1024, &status, uid);
 
   status.Wait();
-  Require(status.Succeeded(), "xgmi transfer failed: code=" + std::to_string(status.CodeUint32()) +
-                                  ", msg='" + status.Message() + "'");
+  Require(status.Succeeded(),
+          MORI_LINK_KEY " transfer failed: code=" + std::to_string(status.CodeUint32()) +
+              ", msg='" + status.Message() + "'");
 
   TransferStatus inbound;
   bool popped = engine.PopInboundTransferStatus("dummy_remote", uid, &inbound);
-  Require(!popped, "xgmi pop inbound should return false");
+  Require(!popped, MORI_LINK_KEY " pop inbound should return false");
 }
 
 void CaseXgmiConcurrentWaitAndPollIsSafe() {
@@ -2262,7 +2271,7 @@ void CaseXgmiConcurrentWaitAndPollIsSafe() {
   IOEngineConfig cfg;
   cfg.host = "127.0.0.1";
   cfg.port = 0;
-  IOEngine engine("xgmi_concurrent_wait_poll_engine", cfg);
+  IOEngine engine("peer_link_concurrent_wait_poll_engine", cfg);
   XgmiBackendConfig xgmiCfg{};
   engine.CreateBackend(BackendType::XGMI, xgmiCfg);
 
@@ -2288,9 +2297,9 @@ void CaseXgmiConcurrentWaitAndPollIsSafe() {
   stopPolling.store(true, std::memory_order_release);
   if (poller.joinable()) poller.join();
 
-  Require(status.Succeeded(),
-          "xgmi concurrent wait/poll transfer failed: code=" + std::to_string(status.CodeUint32()) +
-              ", msg='" + status.Message() + "'");
+  Require(status.Succeeded(), MORI_LINK_KEY " concurrent wait/poll transfer failed: code=" +
+                                  std::to_string(status.CodeUint32()) + ", msg='" +
+                                  status.Message() + "'");
 }
 
 void CaseXgmiBoundedWaitReturnsOnCompletion() {
@@ -2299,7 +2308,7 @@ void CaseXgmiBoundedWaitReturnsOnCompletion() {
   IOEngineConfig cfg;
   cfg.host = "127.0.0.1";
   cfg.port = 0;
-  IOEngine engine("xgmi_bounded_wait_engine", cfg);
+  IOEngine engine("peer_link_bounded_wait_engine", cfg);
   XgmiBackendConfig xgmiCfg{};
   engine.CreateBackend(BackendType::XGMI, xgmiCfg);
 
@@ -2386,16 +2395,16 @@ int main(int argc, char* argv[]) {
       {"rdma_manager_throws_when_no_active_devices", CaseRdmaManagerThrowsWhenNoActiveDevices},
       {"create_backend_rdma_throws_by_default_when_no_rdma_device",
        CaseCreateBackendRdmaThrowsByDefaultWhenNoRdmaDevice},
-      {"create_backend_rdma_falls_back_to_xgmi_when_opted_in",
+      {"create_backend_rdma_falls_back_to_" MORI_LINK_KEY "_when_opted_in",
        CaseCreateBackendRdmaFallsBackToXgmiWhenOptedIn},
-      {"create_backend_rdma_throws_when_opted_in_but_no_xgmi",
+      {"create_backend_rdma_throws_when_opted_in_but_no_" MORI_LINK_KEY,
        CaseCreateBackendRdmaThrowsWhenOptedInButNoXgmi},
-      {"explicit_xgmi_then_rdma_without_opt_in_still_throws",
+      {"explicit_" MORI_LINK_KEY "_then_rdma_without_opt_in_still_throws",
        CaseExplicitXgmiThenRdmaWithoutOptInStillThrows},
-      {"explicit_xgmi_then_rdma_with_opt_in_refreshes_port",
+      {"explicit_" MORI_LINK_KEY "_then_rdma_with_opt_in_refreshes_port",
        CaseExplicitXgmiThenRdmaWithOptInRefreshesPort},
       {"rdma_backend_refuses_sentinel_port_config", CaseRdmaBackendRefusesSentinelPortConfig},
-      {"select_backend_returns_null_for_cross_node_under_xgmi_only",
+      {"select_backend_returns_null_for_cross_node_under_" MORI_LINK_KEY "_only",
        CaseSelectBackendReturnsNullForCrossNodeUnderXgmiOnly},
       {"rdma_backend_can_handle_rejects_sentinel_port_remote",
        CaseRdmaBackendCanHandleRejectsSentinelPortRemote},
@@ -2407,17 +2416,19 @@ int main(int argc, char* argv[]) {
       {"rdma_notification_invalid_env_keeps_config", CaseRdmaNotificationInvalidEnvKeepsConfig},
       {"normalize_bus_id", CaseNormalizeBusId},
       {"is_ipc_handle_empty", CaseIsIpcHandleEmpty},
-      {"xgmi_visible_device_regression", CaseXgmiVisibleDeviceRegression},
-      {"xgmi_cross_engine_ipc", CaseXgmiCrossEngineIpc},
-      {"xgmi_hidden_device_split_visibility", CaseXgmiHiddenDeviceSplitVisibility},
-      {"xgmi_hidden_device_export_from_nonzero_device",
+      {MORI_LINK_KEY "_visible_device_regression", CaseXgmiVisibleDeviceRegression},
+      {MORI_LINK_KEY "_cross_engine_ipc", CaseXgmiCrossEngineIpc},
+      {MORI_LINK_KEY "_hidden_device_split_visibility", CaseXgmiHiddenDeviceSplitVisibility},
+      {MORI_LINK_KEY "_hidden_device_export_from_nonzero_device",
        CaseXgmiHiddenDeviceExportFromNonZeroDevice},
-      {"xgmi_hidden_device_importer_nonzero_device", CaseXgmiHiddenDeviceImporterNonZeroDevice},
-      {"xgmi_hidden_device_adjacent_gpus", CaseXgmiHiddenDeviceAdjacentGpus},
-      {"xgmi_hidden_device_rejects_unknown_peer", CaseXgmiHiddenDeviceRejectsUnknownPeer},
-      {"xgmi_inbound_notification_is_unsupported", CaseXgmiInboundNotificationIsUnsupported},
-      {"xgmi_concurrent_wait_and_poll_is_safe", CaseXgmiConcurrentWaitAndPollIsSafe},
-      {"xgmi_bounded_wait_returns_on_completion", CaseXgmiBoundedWaitReturnsOnCompletion},
+      {MORI_LINK_KEY "_hidden_device_importer_nonzero_device",
+       CaseXgmiHiddenDeviceImporterNonZeroDevice},
+      {MORI_LINK_KEY "_hidden_device_adjacent_gpus", CaseXgmiHiddenDeviceAdjacentGpus},
+      {MORI_LINK_KEY "_hidden_device_rejects_unknown_peer", CaseXgmiHiddenDeviceRejectsUnknownPeer},
+      {MORI_LINK_KEY "_inbound_notification_is_unsupported",
+       CaseXgmiInboundNotificationIsUnsupported},
+      {MORI_LINK_KEY "_concurrent_wait_and_poll_is_safe", CaseXgmiConcurrentWaitAndPollIsSafe},
+      {MORI_LINK_KEY "_bounded_wait_returns_on_completion", CaseXgmiBoundedWaitReturnsOnCompletion},
   };
 
   int passed = 0;

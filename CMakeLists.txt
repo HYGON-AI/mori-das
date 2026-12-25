@@ -65,7 +65,7 @@ option(BUILD_XLA_FFI_OPS "Whether to build mori xla ffi python bindings" OFF)
 option(BUILD_UMBP "Whether to build UMBP (Unified Memory/Bandwidth Pool)" OFF)
 option(BUILD_METRICS "Whether to build the Prometheus metrics server module" ON)
 option(BUILD_NETMON "Build ainic-netmon, the AINIC counter collector (tools/netmon)" ON)
-option(BUILD_XGMI_NETMON "Build xgmi-netmon, the XGMI bandwidth recorder (tools/xgmi_netmon)" ON)
+option(BUILD_XGMI_NETMON "Build the peer link bandwidth recorder" ON)
 # OFF builds RAS out: every RAS call in the subsystems compiles to a no-op, and nothing links
 # libmori_ras. ON builds the runtime in, still off until MORI_RAS_ENABLE=1.
 option(BUILD_RAS "Whether to build the MORI RAS runtime" OFF)
@@ -114,6 +114,7 @@ endif()
 # ---------------------------------------------------------------------------
 include(${CMAKE_SOURCE_DIR}/cmake/MoriDetectDevice.cmake)
 mori_detect_device_config()
+add_compile_definitions(MORI_USE_DTK=${MORI_USE_DTK})
 # Device-side CQ layout is a compile-time choice but the host picks it at
 # runtime from the firmware, so every target in the build must agree with what
 # mori_detect_device_config() found.
@@ -188,6 +189,25 @@ if(USE_ROCM)
   project(mori LANGUAGES HIP CXX C)
   find_package(hip REQUIRED)
   link_directories(${MORI_ROCM_PATH}/lib)
+
+  if(BUILD_OPS OR BUILD_PYBINDS)
+    # Some SDKs ship hip_ext_ocp.h without the FP4 hipDataType enumerator.
+    include(CheckCXXSourceCompiles)
+    include(CMakePushCheckState)
+    cmake_push_check_state(RESET)
+    set(CMAKE_REQUIRED_LIBRARIES hip::host)
+    check_cxx_source_compiles([=[
+      #include <hip/library_types.h>
+      int main() {
+        hipDataType dtype = HIP_R_4F_E2M1;
+        return static_cast<int>(dtype);
+      }
+    ]=] MORI_HAVE_HIP_FP4_DATATYPE)
+    cmake_pop_check_state()
+    if(MORI_HAVE_HIP_FP4_DATATYPE)
+      add_compile_definitions(MORI_HAVE_HIP_FP4_DATATYPE)
+    endif()
+  endif()
 
   if(DEFINED GPU_TARGETS)
     list(GET GPU_TARGETS 0 GPU_ARCH)
@@ -445,6 +465,7 @@ install(DIRECTORY include/mori DESTINATION include)
 
 # CMake package config (enables find_package(mori) for external C++ users)
 install(FILES cmake/mori-config.cmake cmake/MoriDetectDevice.cmake
+              tools/detect_hip_sdk.sh
         DESTINATION lib/cmake/mori)
 
 # Logging (spdlog is statically linked, but install the shared lib if built)

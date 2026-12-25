@@ -1,6 +1,6 @@
 {
   "uid": "xgmi-netmon",
-  "title": "xgmi-netmon",
+  "title": "hsl-netmon",
   "tags": [
     "xgmi"
   ],
@@ -223,7 +223,7 @@
       "id": 22,
       "type": "stat",
       "title": "Total Util",
-      "description": "Total sent / total capacity (links x link max) of the selected GPUs: the share of the XGMI sending capacity in use. This is link bandwidth utilisation, not the GPU engine utilisation. Needs the capacity labels (data recorded with this version).",
+      "description": "Total sent / total capacity (links x link max) of the selected GPUs: the share of the HSL sending capacity in use. This is link bandwidth utilisation, not the GPU engine utilisation. Needs the capacity labels (data recorded with this version).",
       "datasource": {
         "type": "prometheus",
         "uid": "netmon-vm"
@@ -901,7 +901,7 @@
         "type": "prometheus",
         "uid": "netmon-vm"
       },
-      "description": "Average over the averaging window. Row = sending GPU, column = receiving GPU. Sender's xgmi_write_data_acc; link bytes, not payload. Colours as in the util bars, as shares of one link's capacity (72 GB/s = xgmi link width 16 x speed 36 Gbps, from gpu_metrics): under 5 % grey (idle), 5-40 % dim green, 40-70 % green, 70-85 % yellow, from 85 % red. The steps are fixed numbers (3.6, 28.8, 50.4, 61.2 GB/s), so they assume a 72 GB/s link.",
+      "description": "Average over the averaging window. Row = sending GPU, column = receiving GPU. Sender's link byte counter; link bytes, not payload. Colours as in the util bars, as shares of one link's capacity (72 GB/s = hsl link width 16 x speed 36 Gbps, from gpu_metrics): under 5 % grey (idle), 5-40 % dim green, 40-70 % green, 70-85 % yellow, from 85 % red. The steps are fixed numbers (3.6, 28.8, 50.4, 61.2 GB/s), so they assume a 72 GB/s link.",
       "gridPos": {
         "x": 0,
         "y": 15,
@@ -1022,7 +1022,7 @@
       "id": 12,
       "type": "barchart",
       "title": "Sent and received per GPU (average over ${avg_window:text}, all links)",
-      "description": "Average over the selected range, all links. Sent = this GPU's xgmi_write over its links; received = what its peers' xgmi_write sent to it (the receiver's own xgmi_read is not reliable over short windows when several flows arrive at once). Link bytes, not payload.",
+      "description": "Average over the selected range, all links. Sent = this GPU's link byte counter over its links; received = what its peers' link byte counter sent to it (the receiver's own link byte counter is not reliable over short windows when several flows arrive at once). Link bytes, not payload.",
       "datasource": {
         "type": "prometheus",
         "uid": "netmon-vm"
@@ -1161,7 +1161,7 @@
       "id": 11,
       "type": "timeseries",
       "title": "Sent: GPU → GPU over time",
-      "description": "Same as the matrix, per time bin: one line per (sending GPU, receiving GPU) link. Steps: each value covers the bin ending at its point. Dashed grey = link capacity (xgmi link width x speed from gpu_metrics). Legend sorted by mean; click an entry to show only that link.",
+      "description": "Same as the matrix, per time bin: one line per (sending GPU, receiving GPU) link. Steps: each value covers the bin ending at its point. Dashed grey = link capacity (hsl link width x speed from gpu_metrics). Legend sorted by mean; click an entry to show only that link.",
       "datasource": {
         "type": "prometheus",
         "uid": "netmon-vm"
@@ -1876,7 +1876,7 @@
       "id": 27,
       "type": "stat",
       "title": "Busiest PCIe",
-      "description": "The GPU with the highest average PCIe traffic in the averaging window. Reads and writes are added: gpu_metrics has one total (pcie_bandwidth_inst, refreshed every 2 ms), no direction. It counts the GPU's PCIe link (host copies, NIC DMA, peer traffic over PCIe), not XGMI. The unit of the raw value is not documented; it is taken as 0.1 MB/s per count, an estimate (about 6 % error), so read it as an order of magnitude. N/A: this recording has no PCIe data (recorded with an older version) or the GPU does not report it.",
+      "description": "The GPU with the highest average PCIe traffic in the averaging window. Reads and writes are added: gpu_metrics has one total (pcie_bandwidth_inst, refreshed every 2 ms), no direction. It counts the GPU's PCIe link (host copies, NIC DMA, peer traffic over PCIe), not HSL. The unit of the raw value is not documented; it is taken as 0.1 MB/s per count, an estimate (about 6 % error), so read it as an order of magnitude. N/A: this recording has no PCIe data (recorded with an older version) or the GPU does not report it.",
       "datasource": {
         "type": "prometheus",
         "uid": "netmon-vm"

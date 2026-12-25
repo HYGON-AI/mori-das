@@ -63,7 +63,7 @@ torchrun --nnodes=2 --node_rank=0 --nproc_per_node=1 \
 the node count from `WORLD_SIZE` and starts `GPU_PER_NODE` ranks (8 by default)
 on each node itself.
 
-The output includes total number of tokens received, total number of RDMA tokens received, and total bandwidth (XGMI + RDMA combined). To calculate RDMA-only bandwidth:
+The output includes total number of tokens received, total number of RDMA tokens received, and total bandwidth (HSL + RDMA combined). To calculate RDMA-only bandwidth:
 
 ```
 RDMA BW = Total BW × (RDMA tokens / Total tokens)
@@ -79,7 +79,7 @@ For RoCE networks, you can specify which RDMA devices to use with the `MORI_RDMA
 
 ### Bandwidth Computation
 
-Two fabrics are measured: **RDMA** (inter-node) and **NVL/XGMI** (intra-node).
+Two fabrics are measured: **RDMA** (inter-node) and **HSL** (intra-node).
 
 ---
 
@@ -89,7 +89,7 @@ Two fabrics are measured: **RDMA** (inter-node) and **NVL/XGMI** (intra-node).
 
 #### Algo BW vs Physical BW
 
-The kernel allocates buffer slots for **all** destination nodes including the local node, so the "algo" token count includes local-node destinations even though those bytes never actually travel over RDMA (they go over NVLink/XGMI instead). The "physical" count excludes the local node:
+The kernel allocates buffer slots for **all** destination nodes including the local node, so the "algo" token count includes local-node destinations even though those bytes never actually travel over RDMA (they go over HSL instead). The "physical" count excludes the local node:
 
 ```
 physical_tokens = algo_tokens × (num_nodes - 1) / num_nodes
@@ -106,7 +106,7 @@ Both DeepEP and Mori report the **algo** figure. The physical figure is `print_b
 
 ---
 
-### NVL / XGMI bandwidth
+### HSL bandwidth
 
 **What it measures:** The number of tokens this rank actually received (from peers on the same node and forwarded from other nodes), multiplied by the token size. This reflects real data landed in local GPU memory via the intra-node fabric.
 
@@ -179,7 +179,7 @@ The `8166 rdma tokens` value is the algo RDMA token count and should match the D
 Combine is symmetric to dispatch — same byte counts, reversed direction:
 
 - RDMA recv bytes = dispatch RDMA send bytes
-- NVL/XGMI send bytes = dispatch NVL/XGMI recv bytes
+- HSL send bytes = dispatch HSL recv bytes
 
 ---
 

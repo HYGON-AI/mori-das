@@ -220,10 +220,18 @@ static_assert(static_cast<int>(CCO_PROVIDER_IBVERBS) ==
                   static_cast<int>(core::ProviderType::IBVERBS),
               "ccoProviderType drifted from core::ProviderType");
 
-// ccoFabricHandle_t (cco.hpp, self-contained) and hipMemFabricHandle_compat_t
-// (hip_compat.hpp) are both 64-byte PODs; guard layout compatibility.
-static_assert(sizeof(ccoFabricHandle_t) == sizeof(hipMemFabricHandle_compat_t),
-              "ccoFabricHandle_t / hipMemFabricHandle_compat_t size mismatch");
+// ccoFabricHandle_t (cco.hpp, self-contained) and the CCO HIP compatibility token
+// (hip_compat.hpp) must have the same ABI for bootstrap exchange.
+static_assert(sizeof(ccoFabricHandle_t) == sizeof(hipMemCcoFabricHandle_compat_t),
+              "ccoFabricHandle_t / hipMemCcoFabricHandle_compat_t size mismatch");
+#if MORI_USE_DTK
+static_assert(sizeof(ccoFabricHandle_t) == sizeof(hipFabricHandle_t),
+              "CCO / DTK native Fabric handle size mismatch");
+static_assert(alignof(ccoFabricHandle_t) >= alignof(hipFabricHandle_t),
+              "CCO Fabric handle alignment is insufficient for DTK");
+static_assert(static_cast<int>(hipMemHandleTypeFabric) == 0x8,
+              "DTK Fabric handle type ABI changed");
+#endif
 
 // Out-of-line dtor for the unique_ptr<HeapVAManager> member: ccoComm is defined
 // in cco.hpp with HeapVAManager only forward-declared, so its destruction must
@@ -706,7 +714,7 @@ static int ccoCommCreateImpl(application::BootstrapNetwork* bootNet, size_t perR
 
   // Probe fabric handle support: try to allocate + export with the fabric
   // handle type. If it works, all subsequent allocations use fabric handles
-  // (64-byte tokens exchangeable via Allgather) instead of dma-buf FDs
+  // (opaque tokens exchangeable via Allgather) instead of dma-buf FDs
   // (which require Unix socket + SCM_RIGHTS).
   {
     hipMemAllocationProp probeProp = {};
@@ -725,7 +733,7 @@ static int ccoCommCreateImpl(application::BootstrapNetwork* bootNet, size_t perR
       hipMemGenericAllocationHandle_t probeHandle = 0;
       probeErr = hipMemCreate(&probeHandle, probeGranularity, &probeProp, 0);
       if (probeErr == hipSuccess) {
-        hipMemFabricHandle_compat_t probeFabric;
+        hipMemCcoFabricHandle_compat_t probeFabric;
         probeErr = hipMemExportToShareableHandle(&probeFabric, probeHandle,
                                                  hipMemHandleTypeFabricCompat, 0);
         (void)hipMemRelease(probeHandle);
@@ -1019,7 +1027,7 @@ int ccoMemAlloc(ccoComm* comm, size_t size, void** outPtr) {
   }
 
   // Export a shareable handle for WindowRegister (P2P mapping + RDMA MR).
-  // Fabric path: 64-byte token (exchangeable via Allgather — no Unix sockets).
+  // Fabric path: opaque token (exchangeable via Allgather — no Unix sockets).
   // FD path: dma-buf FD (exchanged via LocalBootstrapNetwork + SCM_RIGHTS).
   ccoComm::AllocMeta meta;
   meta.physHandle = physHandle;
@@ -1467,11 +1475,11 @@ int ccoWindowRegister(ccoComm* comm, void* ptr, size_t size, ccoWindow_t* outWin
     };
 
     if (useFabric) {
-      // Fabric path: Allgather 64-byte fabric handles via the bootstrap
+      // Fabric path: Allgather opaque fabric handles via the bootstrap
       // network — no Unix sockets, no SCM_RIGHTS.
-      std::vector<hipMemFabricHandle_compat_t> allFabricHandles(worldSize);
+      std::vector<hipMemCcoFabricHandle_compat_t> allFabricHandles(worldSize);
       comm->bootNet->Allgather(&meta.fabricHandle, allFabricHandles.data(),
-                               sizeof(hipMemFabricHandle_compat_t));
+                               sizeof(hipMemCcoFabricHandle_compat_t));
 
       for (int pe : p2pPeers) {
         hipMemGenericAllocationHandle_t importedHandle;

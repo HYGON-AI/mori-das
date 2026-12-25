@@ -219,7 +219,7 @@ struct Meta {
 bool WriteMeta(const std::string& dir, const Meta& m, const std::vector<Stream>& streams,
                std::string* err) {
   std::string j = "{\n";
-  j += "  \"tool\": \"xgmi-netmon\",\n  \"version\": \"" XGMI_NETMON_VERSION "\",\n";
+  j += "  \"tool\": \"" LINK_RECORDER "\",\n  \"version\": \"" XGMI_NETMON_VERSION "\",\n";
   j += "  \"status\": " + JsonString(m.status) + ",\n";
   j += "  \"host\": " + JsonString(m.host) + ",\n  \"experiment\": " + JsonString(m.experiment) +
        ",\n";
@@ -283,7 +283,7 @@ bool WriteMeta(const std::string& dir, const Meta& m, const std::vector<Stream>&
   close(fd);
   if (!ok) return false;
   if (rename(tmp.c_str(), (dir + "/xgmi_meta.json").c_str()) != 0) {
-    *err = std::string("rename xgmi_meta.json: ") + std::strerror(errno);
+    *err = std::string("rename recording metadata: ") + std::strerror(errno);
     return false;
   }
   return true;
@@ -310,7 +310,7 @@ bool PrepareDir(const std::string& dir, std::string* err) {
     while (dirent* e = readdir(d)) {
       if (std::strncmp(e->d_name, "xgmi", 4) == 0) {
         closedir(d);
-        *err = dir + " has xgmi-netmon files already (a recording is never overwritten)";
+        *err = dir + " has link recorder files already (a recording is never overwritten)";
         return false;
       }
     }
@@ -363,7 +363,7 @@ int RunRecord(const RecordOptions& opt) {
     return 1;
   }
   if (gpus.empty()) {
-    std::fprintf(stderr, "error: no GPU with XGMI under %s\n", opt.drm_root.c_str());
+    std::fprintf(stderr, "error: no GPU with peer links under %s\n", opt.drm_root.c_str());
     return 1;
   }
 
@@ -382,7 +382,7 @@ int RunRecord(const RecordOptions& opt) {
       else
         std::fprintf(
             stderr,
-            "error: VictoriaMetrics already has xgmi data for experiment \"%s\", host \"%s\"; "
+            "error: VictoriaMetrics already has link data for experiment \"%s\", host \"%s\"; "
             "record into another experiment, or import with --replace\n",
             experiment.c_str(), host.c_str());
       return 1;
@@ -392,7 +392,8 @@ int RunRecord(const RecordOptions& opt) {
   const int lock =
       open((dir + "/xgmi.lock").c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
   if (lock < 0) {
-    std::fprintf(stderr, "error: %s/xgmi.lock: %s\n", dir.c_str(), std::strerror(errno));
+    std::fprintf(stderr, "error: cannot lock recording directory %s: %s\n", dir.c_str(),
+                 std::strerror(errno));
     return 1;
   }
   const std::string lock_text = "pid " + std::to_string(getpid()) + "\nhost " + host +

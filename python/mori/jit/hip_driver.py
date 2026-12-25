@@ -68,7 +68,7 @@ def _get_hip_lib() -> ctypes.CDLL:
             continue
 
     raise OSError(
-        f"libamdhip64.so not found. Is ROCm installed? Searched: {candidates}"
+        f"HIP runtime not found. Check the ROCm installation at {rocm_path}"
     )
 
 

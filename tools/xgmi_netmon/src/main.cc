@@ -34,14 +34,19 @@ namespace {
 
 const char kUsage[] =
     "usage:\n"
-    "  xgmi-netmon list\n"
-    "  xgmi-netmon record -o DIR [-d DURATION] [--interval-ms MS] [--push URL]\n"
+    "  " LINK_RECORDER
+    " list\n"
+    "  " LINK_RECORDER
+    " record -o DIR [-d DURATION] [--interval-ms MS] [--push URL]\n"
     "                     [--experiment NAME] [--host-id NAME]\n"
-    "  xgmi-netmon import DIR... [--url URL] [--experiment NAME] [--replace]\n"
-    "  xgmi-netmon version\n"
+    "  " LINK_RECORDER
+    " import DIR... [--url URL] [--experiment NAME] [--replace]\n"
+    "  " LINK_RECORDER
+    " version\n"
     "\n"
     "record:\n"
-    "  -o DIR            output directory; {host} expands to the host id. Must not hold xgmi_* "
+    "  -o DIR            output directory; {host} expands to the host id. Must not hold previous "
+    "recording "
     "files.\n"
     "  -d DURATION       e.g. 60, 60s, 5m, 1h (default: until Ctrl-C / SIGTERM)\n"
     "  --interval-ms MS  read period per GPU (default 2, as ainic-netmon)\n"
@@ -51,7 +56,7 @@ const char kUsage[] =
     "import:\n"
     "  --url URL         VictoriaMetrics (default http://127.0.0.1:8428)\n"
     "  --experiment NAME override the experiment stored in the recordings\n"
-    "  --replace         replace xgmi data already in VictoriaMetrics for these hosts\n";
+    "  --replace         replace link data already in VictoriaMetrics for these hosts\n";
 
 bool ParseDuration(const std::string& s, double* out) {
   char* end = nullptr;
@@ -77,7 +82,7 @@ int List() {
     return 1;
   }
   if (gpus.empty()) {
-    std::fprintf(stderr, "no GPU with XGMI found\n");
+    std::fprintf(stderr, "no GPU with peer links found\n");
     return 1;
   }
   std::printf("%3s  %-7s %-13s %12s  %s\n", "gpu", "card", "pci", "link max/dir", "port->peer");
@@ -105,7 +110,7 @@ int main(int argc, char** argv) {
 
   if (cmd == "list") return List();
   if (cmd == "version" || cmd == "--version") {
-    std::printf("xgmi-netmon %s\n", XGMI_NETMON_VERSION);
+    std::printf(LINK_RECORDER " %s\n", XGMI_NETMON_VERSION);
     return 0;
   }
   if (cmd == "-h" || cmd == "--help" || cmd == "help") {

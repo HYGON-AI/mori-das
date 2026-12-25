@@ -12,7 +12,7 @@ else()
   set(XGMI_NETMON_STANDALONE OFF)
 endif()
 
-option(XGMI_NETMON_BUILD_TESTS "Build xgmi-netmon unit tests"
+option(XGMI_NETMON_BUILD_TESTS "Build link recorder unit tests"
        ${XGMI_NETMON_STANDALONE})
 option(XGMI_NETMON_WERROR "Treat warnings as errors" ${XGMI_NETMON_STANDALONE})
 option(XGMI_NETMON_TSAN "Build with ThreadSanitizer" OFF)
@@ -46,6 +46,12 @@ if(XGMI_NETMON_TSAN)
 endif()
 
 add_executable(xgmi-netmon src/main.cc)
+if(MORI_USE_DTK)
+  target_compile_definitions(xgmi_netmon_core PUBLIC LINK_RECORDER="hsl-netmon")
+  set_target_properties(xgmi-netmon PROPERTIES OUTPUT_NAME hsl-netmon)
+else()
+  target_compile_definitions(xgmi_netmon_core PUBLIC LINK_RECORDER="xgmi-netmon")
+endif()
 target_compile_options(xgmi-netmon PRIVATE -Wall -Wextra)
 if(XGMI_NETMON_WERROR)
   target_compile_options(xgmi-netmon PRIVATE -Werror)
@@ -71,5 +77,9 @@ if(XGMI_NETMON_BUILD_TESTS)
   target_compile_definitions(
     xgmi_netmon_tests
     PRIVATE XGMI_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures")
-  add_test(NAME xgmi_netmon_tests COMMAND xgmi_netmon_tests)
+  if(MORI_USE_DTK)
+    add_test(NAME hsl_netmon_tests COMMAND xgmi_netmon_tests)
+  else()
+    add_test(NAME xgmi_netmon_tests COMMAND xgmi_netmon_tests)
+  endif()
 endif()

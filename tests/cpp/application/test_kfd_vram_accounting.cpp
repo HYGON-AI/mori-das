@@ -341,7 +341,7 @@ class KfdVramAccounting : public RdmaFixture {
     RdmaFixture::SetUp();
     if (IsSkipped()) return;
     s = TestSize();
-    printf("[ KFD      ] amdgpu %s, %.1f GiB VRAM\n", AmdgpuVersion().c_str(),
+    printf("[ KFD      ] GPU driver %s, %.1f GiB VRAM\n", AmdgpuVersion().c_str(),
            Gib(static_cast<int64_t>(TotalVram())));
   }
   size_t s{0};
@@ -418,8 +418,8 @@ TEST_F(KfdVramAccounting, HipGemDmabuf) {
   const bool returned = Steps(physFreed - physEmpty, s) == "0";
   int hipVersion = 0;
   (void)hipRuntimeGetVersion(&hipVersion);
-  printf("[ KFD      ] HIP %d, amdgpu %s: freed GEM buffer physically returned: %s\n", hipVersion,
-         AmdgpuVersion().c_str(), returned ? "yes" : "no");
+  printf("[ KFD      ] HIP %d, GPU driver %s: freed GEM buffer physically returned: %s\n",
+         hipVersion, AmdgpuVersion().c_str(), returned ? "yes" : "no");
   if (returned) {
     EXPECT_EQ(Steps(freed.limit - empty.limit, s), "0") << "freeing should return the VRAM";
   }
@@ -434,7 +434,7 @@ TEST_F(KfdVramAccounting, DriverVerdict) {
   if (dma == "-S" && peer == "0") verdict = "30x";
   if (dma == "-S" && peer == "-S") verdict = "31x";
   if (dma == "-S" && peer == "n/a") verdict = "30x-or-31x (no peer memory to tell)";
-  printf("[ KFD      ] amdgpu %s: dma-buf limit %s, peer-memory limit %s -> %s\n",
+  printf("[ KFD      ] GPU driver %s: dma-buf limit %s, peer-memory limit %s -> %s\n",
          AmdgpuVersion().c_str(), dma.c_str(), peer.c_str(), verdict.c_str());
   if (const char* want = getenv("MORI_KFD_EXPECT")) {
     EXPECT_EQ(verdict, std::string(want));

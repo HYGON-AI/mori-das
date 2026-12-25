@@ -101,7 +101,7 @@ def _worker(rank, world_size, master_port, result_queue):
             device = torch.device("cuda", rank)
 
             engine = IOEngine(
-                key=f"xgmi_suballoc_{rank}", config=IOEngineConfig(host="", port=0)
+                key=f"peer_suballoc_{rank}", config=IOEngineConfig(host="", port=0)
             )
             engine.create_backend(BackendType.XGMI, XgmiBackendConfig())
             engine.register_remote_engine(
@@ -134,7 +134,7 @@ def _worker(rank, world_size, master_port, result_queue):
                     ok, detail = False, f"batch_read failed: {status.Message()}"
                 elif not torch.equal(sub.cpu(), pattern.cpu()):
                     ok, detail = False, (
-                        "sub-region XGMI read returned wrong bytes — the "
+                        "sub-region peer read returned wrong bytes — the "
                         "registered region's base offset was not honored on the "
                         "importing side (got the allocation base instead)."
                     )

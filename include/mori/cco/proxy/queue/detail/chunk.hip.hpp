@@ -148,14 +148,22 @@ __host__ __device__ constexpr Chunk make_chunk(uint64_t data, uint64_t signal) {
   return Chunk{static_cast<uint32_t>(data), static_cast<uint32_t>(signal),
                static_cast<uint32_t>(data >> 32), static_cast<uint32_t>(signal >> 32)};
 }
+// DTK clang cannot constant-evaluate vector element access.
+#if MORI_USE_DTK
+#define MORI_CHUNK_ACCESSOR inline
+#else
+#define MORI_CHUNK_ACCESSOR constexpr
+#endif
 /// Payload word of a chunk.
-__host__ __device__ constexpr uint64_t chunk_data(const Chunk& c) {
+__host__ __device__ MORI_CHUNK_ACCESSOR uint64_t chunk_data(const Chunk& c) {
   return c[0] | static_cast<uint64_t>(c[2]) << 32;
 }
 /// Signal pair of a chunk.
-__host__ __device__ constexpr uint64_t chunk_signal(const Chunk& c) {
+__host__ __device__ MORI_CHUNK_ACCESSOR uint64_t chunk_signal(const Chunk& c) {
   return c[1] | static_cast<uint64_t>(c[3]) << 32;
 }
+
+#undef MORI_CHUNK_ACCESSOR
 
 /// Lap epoch of absolute line index `line`.
 __host__ __device__ constexpr uint8_t line_epoch(uint64_t line, uint32_t log2_capacity) {

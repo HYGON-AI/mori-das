@@ -60,11 +60,11 @@ bool ParseV19(const uint8_t* raw, size_t n, Layout* out, std::string* err) {
     bool optional;
     bool found;
   } want[] = {
-      {kIdXgmiReadDataAcc, kTypeU64, kNumLinks, &out->rd, "xgmi_read_data_acc", false, false},
-      {kIdXgmiWriteDataAcc, kTypeU64, kNumLinks, &out->wr, "xgmi_write_data_acc", false, false},
+      {kIdXgmiReadDataAcc, kTypeU64, kNumLinks, &out->rd, "link_read_data_acc", false, false},
+      {kIdXgmiWriteDataAcc, kTypeU64, kNumLinks, &out->wr, "link_write_data_acc", false, false},
       {kIdFirmwareTimestamp, kTypeU64, 1, &out->fw, "firmware_timestamp", false, false},
-      {kIdXgmiLinkWidth, kTypeU16, 1, &out->width, "xgmi_link_width", false, false},
-      {kIdXgmiLinkSpeed, kTypeU16, 1, &out->speed, "xgmi_link_speed", false, false},
+      {kIdXgmiLinkWidth, kTypeU16, 1, &out->width, "link_width", false, false},
+      {kIdXgmiLinkSpeed, kTypeU16, 1, &out->speed, "link_speed", false, false},
       {kIdPcieBandwidthInst, kTypeU64, 1, &out->pcie_inst, "pcie_bandwidth_inst", true, false},
   };
   size_t off = 8;

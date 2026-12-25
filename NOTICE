@@ -1,0 +1,72 @@
+HYGON Contributions to MORI
+
+Copyright (c) 2026 Hygon Information Technology Co., Ltd.
+
+一、项目来源
+
+本项目基于开源项目 ROCm/MORI 进行 Hygon HCU 平台适配、
+功能扩展及性能优化，沿用上游 MIT 许可证。
+
+上游项目：https://github.com/ROCm/mori
+
+海光主要基于以下两个上游版本进行开发：
+
+1. MORI v0.1.0
+   Commit: 13ec475cf7503453bf2e236799b57e0b6c3429e8
+   对应分支：mori-0.1-develop
+
+2. MORI v1.2.5
+   Commit: 41c5257d4b9f58a92a79866bb1068ee127f63bc4
+   对应分支：mori-1.2.5-develop
+
+本项目 main 分支基于上游 ROCm/MORI main 分支，
+基线 Commit: 7725ab8061699ad428c395e8b7a73ac027470248。
+
+
+二、海光主要贡献
+
+1. MORI v0.1.0
+
+- 适配 HCU 平台及 DTK 编译工具链。
+- 新增天龙 SHCA RDMA Backend，适配 MLX5 RDMA Backend。
+- 适配 MORI-SHMEM 的 IBGDA 通信路径。
+- 新增 HCU 与网卡的自动拓扑选择能力。
+- 适配 MORI-EP IntraNode 和 InterNodeV1LL 通信算子。
+- 新增 HCU 专属 InterNodeV1LLChunkedSync 通信路径。
+- 新增 Standard MoE Dispatch/Combine 接口。
+- 提供双机 EP16 正确性及性能测试工具。
+
+2. MORI v1.2.5
+
+- 适配 HCU 平台及 DTK 编译工具链。
+- 适配 MORI-CCO 对称内存管理及 Fabric LSA 通信路径。
+- 适配 SDMA 队列管理、完成信号及二维数据拷贝。
+- 适配基于 MLX5 的 RDMA 和 IBGDA 通信路径。
+- 提供 CCO/LSA、CCO/SDMA 和 CCO/RDMA 专项测试工具。
+- 适配 CCO/SHMEM 设备端 bitcode 构建。
+
+
+三、main 分支适配
+
+海光基于上游 MORI main 分支进行 HCU 平台编译适配，
+主要包括以下内容：
+
+- 适配 HCU gfx936、gfx938 架构编译目标。
+- 适配 DTK/HIP 编译工具链及 SDK 自动检测。
+- 适配 CMake 构建配置及 Python Wheel 打包流程。
+- 适配 HIP 数据类型及相关编译接口。
+- 适配 JIT 编译及设备端 bitcode 构建。
+
+各版本的具体功能、适配范围及使用方式以对应开发分支
+公开的源码和文档为准。
+
+
+四、版权与许可证
+
+本项目保留上游 MORI 的原始版权及许可声明。
+
+海光新增及修改的代码遵循 MIT 许可证，
+另有明确许可声明的第三方代码除外。
+
+完整许可证见 LICENSE。
+第三方组件及相关版权声明见 THIRD_PARTY_NOTICES.md。

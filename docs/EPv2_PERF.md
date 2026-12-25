@@ -5,6 +5,8 @@ for the DeepSeek-R1 shape on three GPUs: MI308X, MI300X and MI355X. Section 1 is
 the test setup, section 2 the overall results, and section 3 the per-bucket data
 for each GPU.
 
+HSL labels the intra-node bandwidth metric in the current report format. The measurements below are from the listed MI-series GPUs.
+
 ## 1. Test setup
 
 ### 1.1 Common settings
@@ -37,7 +39,7 @@ for each GPU.
   Every run used here passed the correctness checks.
 - **Bandwidth**: as in V1, the mean over ranks and rounds of "bytes / time",
   not the NIC line rate. The two variants differ only in how bytes are counted:
-  - **XGMI bandwidth** counts the tokens this rank received.
+  - **HSL bandwidth** counts the tokens this rank received.
   - **RDMA bandwidth** counts token × destination node, the local node
     included; for LL every token counts all nodes. With two nodes, about half
     of it actually crosses nodes.
@@ -46,7 +48,7 @@ for each GPU.
     a mean of per-round bytes / time and each cell is its own median; in two
     MI308X cells (FP8 T4096 combine, BF16 T2048 dispatch) both changes are
     negative, so the latency change favors V2 and the bandwidth change V1. In
-    every row the XGMI and RDMA changes differ by less than 1.5 percentage
+    every row the HSL and RDMA changes differ by less than 1.5 percentage
     points.
 
 ### 1.2 Environment per GPU
@@ -77,7 +79,7 @@ ROCm 7.14 and later need no rebuild.
 | MI355X | FP8 | 23%–30% | 12%–19% | 7%–17% |
 | MI355X | BF16 | 21%–30% | 13%–16% | 9%–15% |
 
-**Large-batch (T1024–T4096) bandwidth change** (XGMI; the RDMA figures differ by
+**Large-batch (T1024–T4096) bandwidth change** (HSL; the RDMA figures differ by
 less than 1.5 percentage points):
 
 | GPU | dispatch | dispatch bandwidth | combine bandwidth |
@@ -123,7 +125,7 @@ latency change and a positive bandwidth change mean V2 is better.
 
 ### 3.1 MI308X
 
-| dispatch | T | kernel | V1 D / C | V2 D / C | D latency | C latency | D+C latency | XGMI BW D | XGMI BW C | RDMA BW D | RDMA BW C |
+| dispatch | T | kernel | V1 D / C | V2 D / C | D latency | C latency | D+C latency | HSL BW D | HSL BW C | RDMA BW D | RDMA BW C |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | FP8 | 4 | LL | 60.0 / 93.0 | 47.0 / 67.8 | −21.7% | −27.1% | −24.9% | 3.20 → 4.06 (+26.9%) | 4.11 → 5.63 (+37.0%) | 0.96 → 1.22 (+27.1%) | 1.24 → 1.69 (+36.3%) |
 | FP8 | 8 | LL | 61.3 / 101.2 | 50.9 / 60.6 | −16.9% | −40.1% | −31.4% | 6.15 → 7.39 (+20.2%) | 7.44 → 12.41 (+66.8%) | 1.88 → 2.26 (+20.2%) | 2.27 → 3.80 (+67.4%) |
@@ -179,7 +181,7 @@ latency change and a positive bandwidth change mean V2 is better.
 
 ### 3.2 MI300X
 
-| dispatch | T | kernel | V1 D / C | V2 D / C | D latency | C latency | D+C latency | XGMI BW D | XGMI BW C | RDMA BW D | RDMA BW C |
+| dispatch | T | kernel | V1 D / C | V2 D / C | D latency | C latency | D+C latency | HSL BW D | HSL BW C | RDMA BW D | RDMA BW C |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | FP8 | 4 | LL | 45.7 / 77.7 | 37.2 / 40.3 | −18.7% | −48.1% | −37.2% | 4.20 → 5.20 (+23.8%) | 4.92 → 9.50 (+93.1%) | 1.26 → 1.57 (+24.6%) | 1.48 → 2.86 (+93.2%) |
 | FP8 | 8 | LL | 44.9 / 77.8 | 37.8 / 40.7 | −15.7% | −47.6% | −36.0% | 8.42 → 10.10 (+20.0%) | 9.68 → 18.55 (+91.6%) | 2.58 → 3.09 (+19.8%) | 2.96 → 5.67 (+91.6%) |
@@ -234,7 +236,7 @@ latency change and a positive bandwidth change mean V2 is better.
 
 ### 3.3 MI355X
 
-| dispatch | T | kernel | V1 D / C | V2 D / C | D latency | C latency | D+C latency | XGMI BW D | XGMI BW C | RDMA BW D | RDMA BW C |
+| dispatch | T | kernel | V1 D / C | V2 D / C | D latency | C latency | D+C latency | HSL BW D | HSL BW C | RDMA BW D | RDMA BW C |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | FP8 | 4 | LL | 46.4 / 65.9 | 36.2 / 44.3 | −21.9% | −32.8% | −28.1% | 4.12 → 5.33 (+29.4%) | 5.78 → 8.66 (+49.8%) | 1.24 → 1.60 (+29.0%) | 1.74 → 2.61 (+50.0%) |
 | FP8 | 8 | LL | 46.5 / 66.0 | 37.5 / 45.4 | −19.3% | −31.3% | −26.6% | 8.10 → 10.20 (+25.9%) | 11.39 → 16.81 (+47.6%) | 2.48 → 3.12 (+25.8%) | 3.48 → 5.15 (+48.0%) |

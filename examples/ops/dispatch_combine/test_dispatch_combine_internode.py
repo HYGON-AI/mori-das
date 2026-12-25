@@ -223,9 +223,9 @@ def _headline_bw(stats, kernel_type):
     """The winner's bandwidth for the JSON's top-level bandwidth_gbps.
 
     Which of the recorded bandwidths is the meaningful one depends on the
-    kernel: LL kernels move their payload over xGMI (reported as LL bandwidth),
+    kernel: LL kernels move their payload over HSL (reported as LL bandwidth),
     v1 over RDMA. bandwidth_gbps is that pick, so a reader does not have to
-    know the rule; avg_rdma/xgmi/ll_bandwidth_gbps are all saved alongside it
+    know the rule; avg_rdma/hsl/ll_bandwidth_gbps are all saved alongside it
     regardless.
 
     The grand mean -- the same number this file prints as the table's
@@ -283,7 +283,7 @@ def _emit_internode_perf(
     """Emit an internode EP dispatch/combine perf record (global rank 0 only).
 
     ``bench_stats`` is ``(disp_tuple, comb_tuple)`` where each tuple is
-    ``(xgmi, rdma, ll, lat)`` and each of those is ``(worst, best, avg)``.
+    ``(hsl, rdma, ll, lat)`` and each of those is ``(worst, best, avg)``.
 
     Reporting must never break the benchmark, so any failure is swallowed.
     """
@@ -297,8 +297,8 @@ def _emit_internode_perf(
             return round(float(triple[2]), 2)
 
         disp, comb = bench_stats
-        disp_xgmi, disp_rdma, disp_ll, disp_lat = disp
-        comb_xgmi, comb_rdma, comb_ll, comb_lat = comb
+        disp_hsl, disp_rdma, disp_ll, disp_lat = disp
+        comb_hsl, comb_rdma, comb_ll, comb_lat = comb
 
         params = {
             "world_size": world_size,
@@ -322,11 +322,11 @@ def _emit_internode_perf(
             params=params,
             metrics={
                 "dispatch_rdma_bw_gbps": _best_bw(disp_rdma),
-                "dispatch_xgmi_bw_gbps": _best_bw(disp_xgmi),
+                "dispatch_hsl_bw_gbps": _best_bw(disp_hsl),
                 "dispatch_ll_bw_gbps": _best_bw(disp_ll),
                 "dispatch_lat_us": _avg_lat(disp_lat),
                 "combine_rdma_bw_gbps": _best_bw(comb_rdma),
-                "combine_xgmi_bw_gbps": _best_bw(comb_xgmi),
+                "combine_hsl_bw_gbps": _best_bw(comb_hsl),
                 "combine_ll_bw_gbps": _best_bw(comb_ll),
                 "combine_lat_us": _avg_lat(comb_lat),
             },
@@ -380,7 +380,7 @@ def _save_internode_tuning_result(
     best_disp_bw,
     best_comb_config,
     best_comb_bw,
-    best_disp_all_bw=None,  # dict with rdma/xgmi/ll/lat stats or None
+    best_disp_all_bw=None,  # dict with rdma/hsl/ll/lat stats or None
     best_comb_all_bw=None,
 ):
     from pathlib import Path
@@ -423,7 +423,7 @@ def _save_internode_tuning_result(
         "warp_per_block": best_disp_config[1],
         "bandwidth_gbps": round(best_disp_bw, 2),
         "avg_rdma_bandwidth_gbps": round(_stats_avg(best_disp_all_bw, "rdma"), 2),
-        "avg_xgmi_bandwidth_gbps": round(_stats_avg(best_disp_all_bw, "xgmi"), 2),
+        "avg_hsl_bandwidth_gbps": round(_stats_avg(best_disp_all_bw, "hsl"), 2),
         "avg_ll_bandwidth_gbps": round(_stats_avg(best_disp_all_bw, "ll"), 2),
         "avg_latency_us": round(_stats_avg(best_disp_all_bw, "lat"), 2),
         BANDWIDTH_METRIC_KEY: BANDWIDTH_METRIC_GRAND_MEAN,
@@ -441,7 +441,7 @@ def _save_internode_tuning_result(
         "warp_per_block": best_comb_config[1],
         "bandwidth_gbps": round(best_comb_bw, 2),
         "avg_rdma_bandwidth_gbps": round(_stats_avg(best_comb_all_bw, "rdma"), 2),
-        "avg_xgmi_bandwidth_gbps": round(_stats_avg(best_comb_all_bw, "xgmi"), 2),
+        "avg_hsl_bandwidth_gbps": round(_stats_avg(best_comb_all_bw, "hsl"), 2),
         "avg_ll_bandwidth_gbps": round(_stats_avg(best_comb_all_bw, "ll"), 2),
         "avg_latency_us": round(_stats_avg(best_comb_all_bw, "lat"), 2),
         BANDWIDTH_METRIC_KEY: BANDWIDTH_METRIC_GRAND_MEAN,
@@ -1867,7 +1867,7 @@ class EpDispatchCombineTestCase:
             )
         all_data, _ = self._all_gather_bench_data(bench_result)
         # all_data: (repeat, world_size, 6)
-        # cols: d_rdma(0) d_xgmi(1) d_lat(2) c_rdma(3) c_xgmi(4) c_lat(5)
+        # cols: d_rdma(0) d_hsl(1) d_lat(2) c_rdma(3) c_hsl(4) c_lat(5)
 
         if self.rank == 0:
             _labels = [
@@ -1956,12 +1956,12 @@ class EpDispatchCombineTestCase:
             return tuple(round(v, 2) for v in s)
 
         return (
-            _to_int_tuple(disp_stats["xgmi"]),
+            _to_int_tuple(disp_stats["hsl"]),
             _to_int_tuple(disp_stats["rdma"]),
             _to_int_tuple(disp_stats["ll"]),
             _to_int_tuple(disp_stats["lat"]),
         ), (
-            _to_int_tuple(comb_stats["xgmi"]),
+            _to_int_tuple(comb_stats["hsl"]),
             _to_int_tuple(comb_stats["rdma"]),
             _to_int_tuple(comb_stats["ll"]),
             _to_int_tuple(comb_stats["lat"]),
@@ -1971,10 +1971,10 @@ class EpDispatchCombineTestCase:
     # Shared bench data collection — used by both bench and tuning
     # ------------------------------------------------------------------
 
-    def _build_phase_stats(self, kept, col_rdma, col_xgmi, col_lat, ll_scale):
+    def _build_phase_stats(self, kept, col_rdma, col_hsl, col_lat, ll_scale):
         """Compute (worst, best, avg) stats for one phase from gathered data.
 
-        Returns dict with keys rdma, xgmi, ll, lat — each a (worst, best, avg)
+        Returns dict with keys rdma, hsl, ll, lat — each a (worst, best, avg)
         tuple identical to what PrettyTable prints — plus rdma_worst_rank and
         ll_worst_rank, the per-rank means' minimum. Those two are printed
         alongside the tuning summary as a straggler check and are not saved or
@@ -1982,9 +1982,9 @@ class EpDispatchCombineTestCase:
         individual samples, which is a different (noisier) quantity.
         """
         _s = self._compute_stats
-        xgmi_s = _s(kept[:, :, col_xgmi])
+        hsl_s = _s(kept[:, :, col_hsl])
         rdma_worst_rank = kept[:, :, col_rdma].mean(dim=0).min().item()
-        xgmi_worst_rank = kept[:, :, col_xgmi].mean(dim=0).min().item()
+        hsl_worst_rank = kept[:, :, col_hsl].mean(dim=0).min().item()
         # Round-to-round std of the per-round mean latency: how reproducible this
         # config is, the metric the variance-aware tuner minimises. Uses the
         # per-round means (not all samples) so it measures run-level jitter rather
@@ -1993,12 +1993,12 @@ class EpDispatchCombineTestCase:
         lat_std = lat_per_round.std().item() if lat_per_round.numel() > 1 else 0.0
         return {
             "rdma": _s(kept[:, :, col_rdma]),
-            "xgmi": xgmi_s,
-            "ll": tuple(v * ll_scale for v in xgmi_s),
+            "hsl": hsl_s,
+            "ll": tuple(v * ll_scale for v in hsl_s),
             "lat": _s(kept[:, :, col_lat]),
             "lat_std": lat_std,
             "rdma_worst_rank": rdma_worst_rank,
-            "ll_worst_rank": xgmi_worst_rank * ll_scale,
+            "ll_worst_rank": hsl_worst_rank * ll_scale,
         }
 
     @staticmethod
@@ -2014,31 +2014,31 @@ class EpDispatchCombineTestCase:
         tbl.field_names = [
             "Metrics",
             "RDMA Bandwidth (GB/s)",
-            "XGMI Bandwidth (GB/s)",
+            "HSL Bandwidth (GB/s)",
             "LL Bandwidth (GB/s)",
             "Latency (us)",
         ]
-        rdma, xgmi, ll, lat = (
+        rdma, hsl, ll, lat = (
             _i(stats["rdma"]),
-            _i(stats["xgmi"]),
+            _i(stats["hsl"]),
             _i(stats["ll"]),
             _i(stats["lat"]),
         )
         tbl.add_rows(
             [
-                ["Best", rdma[1], xgmi[1], ll[1], lat[0]],
-                ["Worst", rdma[0], xgmi[0], ll[0], lat[1]],
-                ["Average", rdma[2], xgmi[2], ll[2], lat[2]],
+                ["Best", rdma[1], hsl[1], ll[1], lat[0]],
+                ["Worst", rdma[0], hsl[0], ll[0], lat[1]],
+                ["Average", rdma[2], hsl[2], ll[2], lat[2]],
             ]
         )
         print(tbl)
 
     _GATHER_COLS = (
         "disp_rdma",
-        "disp_xgmi",
+        "disp_hsl",
         "disp_lat",
         "comb_rdma",
-        "comb_xgmi",
+        "comb_hsl",
         "comb_lat",
     )
 
@@ -2047,10 +2047,10 @@ class EpDispatchCombineTestCase:
 
         Returns (data, ll_mode_scale) where *data* has shape
         ``(repeat, world_size, 6)`` with full float64 precision and columns
-        [disp_rdma_bw, disp_xgmi_bw, disp_lat_us,
-         comb_rdma_bw, comb_xgmi_bw, comb_lat_us].
+        [disp_rdma_bw, disp_hsl_bw, disp_lat_us,
+         comb_rdma_bw, comb_hsl_bw, comb_lat_us].
         """
-        disp_dur, disp_rdma, disp_xgmi, comb_dur, comb_rdma, comb_xgmi, ll_scale = (
+        disp_dur, disp_rdma, disp_hsl, comb_dur, comb_rdma, comb_hsl, ll_scale = (
             bench_result
         )
         repeat = len(disp_dur)
@@ -2060,10 +2060,10 @@ class EpDispatchCombineTestCase:
             local = torch.tensor(
                 [
                     disp_rdma[i],
-                    disp_xgmi[i],
+                    disp_hsl[i],
                     disp_dur[i] * 1000,
                     comb_rdma[i],
-                    comb_xgmi[i],
+                    comb_hsl[i],
                     comb_dur[i] * 1000,
                 ],
                 dtype=torch.float64,
@@ -2180,7 +2180,7 @@ class EpDispatchCombineTestCase:
         best_comb_config = None
         _zero_stats = {
             "rdma": (0, 0, 0),
-            "xgmi": (0, 0, 0),
+            "hsl": (0, 0, 0),
             "ll": (0, 0, 0),
             "lat": (0, 0, 0),
             "lat_std": 0.0,
@@ -2240,7 +2240,7 @@ class EpDispatchCombineTestCase:
                         _EP_DROP_ROUNDS:
                     ]  # skip cold leading rounds, same as bench
                     # kept: (rounds, world_size, 6)
-                    # cols: d_rdma, d_xgmi, d_lat, c_rdma, c_xgmi, c_lat
+                    # cols: d_rdma, d_hsl, d_lat, c_rdma, c_hsl, c_lat
 
                     # Stats via shared code (same as bench PrettyTable). Selection
                     # uses disp_stats["lat"][2]/comb_stats["lat"][2] below -- the

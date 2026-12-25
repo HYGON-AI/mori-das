@@ -1349,7 +1349,7 @@ _TABLE_COLUMNS = _TABLE_SELECTOR + (
     "avg_latency_us",
     "bandwidth_gbps",
     "avg_rdma_bandwidth_gbps",
-    "avg_xgmi_bandwidth_gbps",
+    "avg_hsl_bandwidth_gbps",
     "avg_ll_bandwidth_gbps",
     "bandwidth_metric",
 )
@@ -1380,7 +1380,7 @@ _TABLE_FLOATS = frozenset(
         "avg_latency_us",
         "bandwidth_gbps",
         "avg_rdma_bandwidth_gbps",
-        "avg_xgmi_bandwidth_gbps",
+        "avg_hsl_bandwidth_gbps",
         "avg_ll_bandwidth_gbps",
     }
 )

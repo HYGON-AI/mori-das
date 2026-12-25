@@ -33,15 +33,20 @@ from typing import List, Optional
 
 
 def binary_path() -> Path:
-    return Path(__file__).resolve().parent / "bin" / "xgmi-netmon"
+    directory = Path(__file__).resolve().parent / "bin"
+    for name in ("hsl-netmon", "xgmi-netmon"):
+        if (directory / name).is_file():
+            return directory / name
+    sdk = Path(os.environ.get("ROCM_PATH") or os.environ.get("HIP_PATH") or "/opt/dtk")
+    return directory / ("hsl-netmon" if (sdk / ".dtk_version").is_file() else "xgmi-netmon")
 
 
 def run(args: List[str]) -> int:
     exe = binary_path()
     if not exe.is_file():
         print(
-            f"[mori] xgmi-netmon is not installed at {exe} "
-            "(was mori built with BUILD_XGMI_NETMON=OFF?)",
+            f"[mori] {exe.name} is not installed at {exe} "
+            "(was the link recorder disabled at build time?)",
             file=sys.stderr,
         )
         return 127

@@ -82,10 +82,10 @@ list(
 
 # Code objects whose load makes ROCr write back the whole L2 (memory/l2_flush.cpp). Only
 # gfx942/gfx950 need one: there uncached VMM memory is L2-cached (MTYPE CC) on its own GPU.
-# Both are always built: the kernel is empty, and the flush must not depend on GPU_TARGETS.
+# On ROCm both are always built: the kernel is empty, and the flush must not depend on GPU_TARGETS.
 set(_MORI_L2_FLUSH_OBJECTS "")
 set(_MORI_L2_FLUSH_DEPS "")
-if(USE_ROCM)
+if(USE_ROCM AND NOT MORI_USE_DTK)
   find_program(_MORI_L2_FLUSH_HIPCC NAMES hipcc HINTS "${ROCM_PATH}/bin")
   if(NOT _MORI_L2_FLUSH_HIPCC)
     set(_MORI_L2_FLUSH_HIPCC hipcc)

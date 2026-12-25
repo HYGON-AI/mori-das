@@ -19,7 +19,67 @@
 
 include_guard(GLOBAL)
 
-set(_MORI_SUPPORTED_ARCHS "gfx942;gfx950;gfx1250;gfx1250-strict")
+set(_MORI_AMD_SUPPORTED_ARCHS "gfx942;gfx950;gfx1250;gfx1250-strict")
+set(_MORI_DTK_SUPPORTED_ARCHS "gfx936;gfx938")
+
+function(_mori_detect_hip_sdk out_var)
+  if(DEFINED MORI_ROCM_PATH)
+    set(_sdk_root "${MORI_ROCM_PATH}")
+  elseif(DEFINED ROCM_PATH)
+    set(_sdk_root "${ROCM_PATH}")
+  elseif(DEFINED ENV{ROCM_PATH})
+    set(_sdk_root "$ENV{ROCM_PATH}")
+  elseif(DEFINED ENV{HIP_PATH})
+    set(_sdk_root "$ENV{HIP_PATH}")
+  else()
+    set(_sdk_root "/opt/rocm")
+  endif()
+
+  set(_helper "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/detect_hip_sdk.sh")
+  if(NOT EXISTS "${_helper}")
+    set(_helper "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../tools/detect_hip_sdk.sh")
+  endif()
+  if(NOT EXISTS "${_helper}")
+    message(FATAL_ERROR "Mori HIP SDK detector not found")
+  endif()
+
+  execute_process(
+    COMMAND bash "${_helper}" "${_sdk_root}"
+    OUTPUT_VARIABLE _sdk_kind
+    OUTPUT_STRIP_TRAILING_WHITESPACE
+    ERROR_VARIABLE _sdk_error
+    RESULT_VARIABLE _sdk_rc)
+  if(NOT _sdk_rc EQUAL 0)
+    string(STRIP "${_sdk_error}" _sdk_error)
+    message(FATAL_ERROR "Mori HIP SDK detection failed: ${_sdk_error}")
+  endif()
+  set(${out_var} "${_sdk_kind}" PARENT_SCOPE)
+endfunction()
+
+_mori_detect_hip_sdk(_MORI_HIP_SDK_KIND)
+if(_MORI_HIP_SDK_KIND STREQUAL "dtk")
+  set(_MORI_USE_DTK 1)
+  set(_MORI_SUPPORTED_ARCHS ${_MORI_DTK_SUPPORTED_ARCHS})
+else()
+  set(_MORI_USE_DTK 0)
+  set(_MORI_SUPPORTED_ARCHS ${_MORI_AMD_SUPPORTED_ARCHS})
+endif()
+
+function(_mori_validate_dtk_archs value source_name)
+  if(NOT _MORI_USE_DTK)
+    return()
+  endif()
+  set(_requested_archs "${value}")
+  foreach(_requested_arch ${_requested_archs})
+    string(REGEX REPLACE ":.*$" "" _base_arch "${_requested_arch}")
+    if(NOT _base_arch IN_LIST _MORI_DTK_SUPPORTED_ARCHS)
+      message(
+        FATAL_ERROR
+          "${source_name}='${value}' is not supported by the DTK/HCU adaptation; supported architectures: ${_MORI_DTK_SUPPORTED_ARCHS}")
+    endif()
+  endforeach()
+endfunction()
+
 
 # Supported archs named in `text`, in _MORI_SUPPORTED_ARCHS order, matching
 # whole target names: "gfx1250" is a substring of "gfx1250-strict".
@@ -60,6 +120,7 @@ set_property(CACHE MORI_IONIC_CCQE PROPERTY STRINGS AUTO ON OFF)
 function(_mori_detect_gpu_arch out_var)
   # 1. Env override: every listed arch, as setup.py builds them
   if(DEFINED ENV{MORI_GPU_ARCHS})
+    _mori_validate_dtk_archs("$ENV{MORI_GPU_ARCHS}" "MORI_GPU_ARCHS")
     _mori_match_archs("$ENV{MORI_GPU_ARCHS}" _arch)
     if(_arch)
       message(STATUS "Mori GPU arch: ${_arch} (from MORI_GPU_ARCHS env)")
@@ -72,6 +133,7 @@ function(_mori_detect_gpu_arch out_var)
 
   # 1. GPU_TARGETS / AMDGPU_TARGETS already set (e.g. by ROCm CMake or user)
   if(DEFINED GPU_TARGETS AND NOT GPU_TARGETS STREQUAL "")
+    _mori_validate_dtk_archs("${GPU_TARGETS}" "GPU_TARGETS")
     list(GET GPU_TARGETS 0 _arch)
     message(STATUS "Mori GPU arch: ${_arch} (from GPU_TARGETS)")
     set(${out_var}
@@ -80,8 +142,9 @@ function(_mori_detect_gpu_arch out_var)
     return()
   endif()
   if(DEFINED AMDGPU_TARGETS AND NOT AMDGPU_TARGETS STREQUAL "")
+    _mori_validate_dtk_archs("${AMDGPU_TARGETS}" "GPU target list")
     list(GET AMDGPU_TARGETS 0 _arch)
-    message(STATUS "Mori GPU arch: ${_arch} (from AMDGPU_TARGETS)")
+    message(STATUS "Mori GPU arch: ${_arch} (from HIP targets)")
     set(${out_var}
         "${_arch}"
         PARENT_SCOPE)
@@ -142,7 +205,7 @@ function(_mori_detect_gpu_arch out_var)
   if(DEFINED ENV{AMDGPU_TARGETS})
     _mori_match_arch("$ENV{AMDGPU_TARGETS}" _arch)
     if(_arch)
-      message(STATUS "Mori GPU arch: ${_arch} (from AMDGPU_TARGETS env)")
+      message(STATUS "Mori GPU arch: ${_arch} (from target environment)")
       set(${out_var}
           "${_arch}"
           PARENT_SCOPE)
@@ -151,7 +214,7 @@ function(_mori_detect_gpu_arch out_var)
   endif()
 
   message(WARNING "Mori: cannot detect GPU architecture. "
-                  "Set GPU_TARGETS, MORI_GPU_ARCHS, or AMDGPU_TARGETS.")
+                  "Set GPU_TARGETS or MORI_GPU_ARCHS.")
   set(${out_var}
       ""
       PARENT_SCOPE)
@@ -490,6 +553,9 @@ function(mori_detect_device_config)
   set(MORI_IONIC_CCQE_DEFINE
       "${_ccqe_define}"
       PARENT_SCOPE)
+  set(MORI_USE_DTK
+      "${_MORI_USE_DTK}"
+      PARENT_SCOPE)
 
   message(
     STATUS
@@ -514,6 +580,7 @@ function(mori_add_device_target target)
     target_compile_definitions(${target} PRIVATE ${MORI_IONIC_CCQE_DEFINE})
   endif()
   target_compile_definitions(${target} PRIVATE HIP_ENABLE_WARP_SYNC_BUILTINS)
+  target_compile_definitions(${target} PRIVATE MORI_USE_DTK=${_MORI_USE_DTK})
 
   if(MORI_GPU_ARCH)
     set_target_properties(${target} PROPERTIES HIP_ARCHITECTURES

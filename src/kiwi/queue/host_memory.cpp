@@ -129,12 +129,12 @@ hsa_amd_memory_pool_t extended_scope_pool(hsa_agent_t gpu) {
   hsa_agent_t cpu{};
   check_hsa(
       hsa_agent_get_info(gpu, static_cast<hsa_agent_info_t>(HSA_AMD_AGENT_INFO_NEAREST_CPU), &cpu),
-      "hsa_agent_get_info(HSA_AMD_AGENT_INFO_NEAREST_CPU)");
+      "HSA nearest CPU query");
 
   hsa_amd_memory_pool_t pool{};
   hsa_status_t status = hsa_amd_agent_iterate_memory_pools(cpu, find_pool, &pool);
   if (status != HSA_STATUS_SUCCESS && status != HSA_STATUS_INFO_BREAK) {
-    check_hsa(status, "hsa_amd_agent_iterate_memory_pools");
+    check_hsa(status, "HSA memory pool enumeration");
   }
   if (!pool.handle) {
     throw queue_error("No allocatable extended-scope fine-grained host memory pool");
@@ -149,12 +149,12 @@ void* host_malloc_uc(std::size_t size) {
   hsa_agent_t gpu = current_gpu();
   void* ptr = nullptr;
   check_hsa(hsa_amd_memory_pool_allocate(extended_scope_pool(gpu), size, 0, &ptr),
-            "hsa_amd_memory_pool_allocate");
+            "HSA memory pool allocation");
 
   hsa_status_t status = hsa_amd_agents_allow_access(1, &gpu, nullptr, ptr);
   if (status != HSA_STATUS_SUCCESS) {
     hsa_amd_memory_pool_free(ptr);
-    check_hsa(status, "hsa_amd_agents_allow_access");
+    check_hsa(status, "HSA memory access grant");
   }
   return ptr;
 }

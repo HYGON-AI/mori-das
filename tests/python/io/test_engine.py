@@ -194,7 +194,7 @@ def test_rdmabackend_auto_creates_xgmi_backend_for_gpu_mem(monkeypatch):
         host="127.0.0.1",
         port=0,
     )
-    engine = IOEngine(key="auto_xgmi_engine", config=config)
+    engine = IOEngine(key="auto_peer_link_engine", config=config)
     engine.create_backend(BackendType.RDMA)
 
     tensor = torch.ones((1024,), device=torch.device("cuda", 0), dtype=torch.float32)
@@ -211,7 +211,7 @@ def test_rdmabackend_auto_xgmi_can_be_disabled(monkeypatch):
         host="127.0.0.1",
         port=0,
     )
-    engine = IOEngine(key="auto_xgmi_disabled_engine", config=config)
+    engine = IOEngine(key="auto_peer_link_disabled_engine", config=config)
     engine.create_backend(BackendType.RDMA)
 
     tensor = torch.ones((1024,), device=torch.device("cuda", 0), dtype=torch.float32)
@@ -228,7 +228,7 @@ def test_intra_node_prefers_xgmi_after_rdma_creation(monkeypatch):
         host="127.0.0.1",
         port=0,
     )
-    engine = IOEngine(key="auto_xgmi_route_engine", config=config)
+    engine = IOEngine(key="auto_peer_link_route_engine", config=config)
     engine.create_backend(BackendType.RDMA)
 
     src = torch.arange(0, 4096, dtype=torch.float32, device=torch.device("cuda", 0))
@@ -713,16 +713,16 @@ def test_xgmi_fence_reports_a_peer_it_cannot_place_as_not_cut(monkeypatch):
         e.create_backend(BackendType.RDMA)
         return e
 
-    receiver = engine("fence_xgmi_receiver", "node_a")
-    local_peer = engine("fence_xgmi_local", "node_a")
-    remote_peer = engine("fence_xgmi_remote", "node_b")
+    receiver = engine("fence_peer_link_receiver", "node_a")
+    local_peer = engine("fence_peer_link_local", "node_a")
+    remote_peer = engine("fence_peer_link_remote", "node_b")
     for peer in (local_peer, remote_peer):
         receiver.register_remote_engine(peer.get_engine_desc())
     receiver.register_torch_tensor(torch.zeros(1024, device="cuda:0"))
     local_key = local_peer.get_engine_desc().key
 
     assert not receiver.fence_remote_engine(local_key).ok
-    assert not receiver.fence_remote_engine("fence_xgmi_never_registered").ok
+    assert not receiver.fence_remote_engine("fence_peer_link_never_registered").ok
     receiver.deregister_remote_engine(local_peer.get_engine_desc())
     assert not receiver.fence_remote_engine(local_key).ok
     result = receiver.fence_remote_engine(remote_peer.get_engine_desc().key)
@@ -1074,7 +1074,7 @@ def test_no_backend():
 def xgmi_engine():
     set_log_level("info")
     config = IOEngineConfig(host="", port=0)
-    engine = IOEngine(key="xgmi_engine", config=config)
+    engine = IOEngine(key="peer_link_engine", config=config)
     xgmi_config = XgmiBackendConfig(num_streams=64, num_events=64)
     engine.create_backend(BackendType.XGMI, xgmi_config)
     yield engine
@@ -1176,7 +1176,7 @@ def test_xgmi_status_completes_without_wait(xgmi_engine):
     while status.InProgress() and time.time() < deadline:
         time.sleep(0.01)
 
-    assert not status.InProgress(), "XGMI status should progress without calling Wait()"
+    assert not status.InProgress(), "Peer transfer status should progress without calling Wait()"
     assert status.Succeeded(), status.Message()
     assert torch.equal(src_tensor.cpu(), dst_tensor.cpu())
 
@@ -1198,8 +1198,8 @@ def test_xgmi_cross_engine_transfer():
     set_log_level("info")
 
     config = IOEngineConfig(host="", port=0)
-    engine_a = IOEngine(key="xgmi_engine_a", config=config)
-    engine_b = IOEngine(key="xgmi_engine_b", config=config)
+    engine_a = IOEngine(key="peer_link_engine_a", config=config)
+    engine_b = IOEngine(key="peer_link_engine_b", config=config)
 
     xgmi_config = XgmiBackendConfig(num_streams=64, num_events=64)
     engine_a.create_backend(BackendType.XGMI, xgmi_config)
@@ -1216,10 +1216,10 @@ def test_xgmi_cross_engine_transfer():
 
     assert any(
         b != 0 for b in src_mem.ipc_handle
-    ), "IPC handle should be filled by XGMI backend"
+    ), "IPC handle should be filled by the peer backend"
     assert any(
         b != 0 for b in dst_mem.ipc_handle
-    ), "IPC handle should be filled by XGMI backend"
+    ), "IPC handle should be filled by the peer backend"
 
     src_mem_packed = src_mem.pack()
     dst_mem_packed = dst_mem.pack()

@@ -60,7 +60,7 @@ bool ParsePortNum(const std::string& text, std::vector<PortLine>* out, std::stri
     int dst_port;
     if (std::sscanf(line.c_str(), " %d:%d -> %d:%d", &p.src_node, &p.src_port, &p.dst_node,
                     &dst_port) != 4) {
-      *err = "xgmi_port_num: cannot parse \"" + line + "\"";
+      *err = "peer port numbers: cannot parse \"" + line + "\"";
       return false;
     }
     out->push_back(p);
@@ -100,7 +100,7 @@ bool Discover(const std::string& drm_root, std::vector<Gpu>* gpus, std::string* 
     }
     std::string text, raw;
     if (!ReadFile(dev + "/xgmi_port_num", &text)) {
-      *err = "cannot read " + dev + "/xgmi_port_num";
+      *err = "cannot read peer port numbers for " + dev;
       return false;
     }
     if (!ParsePortNum(text, &ports[i], err)) return false;

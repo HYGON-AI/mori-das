@@ -536,9 +536,9 @@ def test_catalogs_layer_and_variables_win(sim_env, tmp_path):
         (entry("rdma", "n", 1).replace("  nic: n\n", ""), "missing nic"),
         (
             entry("xgmi", "g", 1, extra="  nic: n\n"),
-            "a xgmi entry names a gpu, not a nic",
+            "entry names a gpu, not a nic",
         ),
-        (entry("nvlink", "n", 1), "backend must be rdma, tcp or xgmi"),
+        (entry("nvlink", "n", 1), "backend must be rdma, tcp or"),
         (entry("rdma", "n", "fast"), "bandwidth_gbps must be a number"),
         (entry("rdma", "n", 0), "bandwidth must be positive"),
         (entry("rdma", "n", 1, extra="  per_op_ns: 3\n"), "unknown field 'per_op_ns'"),

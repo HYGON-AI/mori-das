@@ -27,7 +27,7 @@ Exposes the bundled environment helper shell scripts (originally under
     mori check [peer_ip]
     source $(mori setup --path)
 
-after a plain ``pip install amd_mori``.
+after a plain ``pip install hcu_mori``.
 """
 from __future__ import annotations
 
@@ -38,6 +38,8 @@ import sys
 from pathlib import Path
 from typing import List, Optional
 
+
+from .xgmi_netmon_entry import binary_path as _recorder_path
 
 _SCRIPTS_DIR = Path(__file__).resolve().parent / "tools"
 
@@ -230,6 +232,7 @@ def _cmd_version(_rest: List[str]) -> int:
     return 0
 
 
+_RECORDER = _recorder_path().name
 _COMMANDS = {
     "check": (_cmd_check, "run the environment check script (env_check.sh)"),
     "setup": (
@@ -247,9 +250,9 @@ _COMMANDS = {
         _cmd_netmon_import,
         "import netmon recordings into VictoriaMetrics (same as `ainic-netmon-import`)",
     ),
-    "xgmi-netmon": (
+    _RECORDER: (
         _cmd_xgmi_netmon,
-        "XGMI bandwidth recorder (same as `xgmi-netmon`)",
+        f"Peer link bandwidth recorder (same as `{_RECORDER}`)",
     ),
     "version": (_cmd_version, "print mori version"),
 }
@@ -273,7 +276,7 @@ def _print_usage() -> None:
             "  source $(mori setup --path)  # configure NICs AND export MORI_RDMA_SL/TC",
             "  mori path check              # print path to env_check.sh",
             "  mori netmon record -o DIR -d 60s   # record AINIC counters (see tools/netmon)",
-            "  mori xgmi-netmon record -o DIR -d 60s   # record XGMI bandwidth (see tools/xgmi_netmon)",
+            f"  mori {_RECORDER} record -o DIR -d 60s   # record peer link bandwidth",
         ]
     )
     print("\n".join(lines))
@@ -287,6 +290,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     cmd, *rest = args
+    if cmd in ("xgmi-netmon", "hsl-netmon"):
+        cmd = _RECORDER
     entry = _COMMANDS.get(cmd)
     if entry is None:
         print(f"mori: unknown command '{cmd}'\n", file=sys.stderr)

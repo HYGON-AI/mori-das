@@ -104,7 +104,7 @@ bool ReadRecording(const std::string& path, FileHeader* header, std::vector<Reco
   }
   std::memcpy(header, buf.data(), sizeof(FileHeader));
   if (std::memcmp(header->magic, kMagic, sizeof(kMagic)) != 0) {
-    *err = path + ": not an xgmi-netmon recording";
+    *err = path + ": not a valid link recording";
     return false;
   }
   const bool v1 = header->version == 1 && header->record_bytes == kRecordBytesV1;

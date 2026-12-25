@@ -17,7 +17,7 @@
       "warp_per_block": 4,
       "bandwidth_gbps": 0.71,
       "avg_rdma_bandwidth_gbps": 0.18,
-      "avg_xgmi_bandwidth_gbps": 0.6,
+      "avg_hsl_bandwidth_gbps": 0.6,
       "avg_ll_bandwidth_gbps": 0.76,
       "avg_latency_us": 9993.15
     },
@@ -32,7 +32,7 @@
       "warp_per_block": 8,
       "bandwidth_gbps": 0.82,
       "avg_rdma_bandwidth_gbps": 0.21,
-      "avg_xgmi_bandwidth_gbps": 0.7,
+      "avg_hsl_bandwidth_gbps": 0.7,
       "avg_ll_bandwidth_gbps": 0.88,
       "avg_latency_us": 17089.79
     },
@@ -47,7 +47,7 @@
       "warp_per_block": 16,
       "bandwidth_gbps": 0.82,
       "avg_rdma_bandwidth_gbps": 0.22,
-      "avg_xgmi_bandwidth_gbps": 0.72,
+      "avg_hsl_bandwidth_gbps": 0.72,
       "avg_ll_bandwidth_gbps": 0.87,
       "avg_latency_us": 33346.12
     },
@@ -62,7 +62,7 @@
       "warp_per_block": 8,
       "bandwidth_gbps": 0.93,
       "avg_rdma_bandwidth_gbps": 0.24,
-      "avg_xgmi_bandwidth_gbps": 0.77,
+      "avg_hsl_bandwidth_gbps": 0.77,
       "avg_ll_bandwidth_gbps": 0.96,
       "avg_latency_us": 61905.25
     },
@@ -77,7 +77,7 @@
       "warp_per_block": 4,
       "bandwidth_gbps": 0.98,
       "avg_rdma_bandwidth_gbps": 0.25,
-      "avg_xgmi_bandwidth_gbps": 0.8,
+      "avg_hsl_bandwidth_gbps": 0.8,
       "avg_ll_bandwidth_gbps": 0.99,
       "avg_latency_us": 119614.58
     },
@@ -92,7 +92,7 @@
       "warp_per_block": 16,
       "bandwidth_gbps": 0.99,
       "avg_rdma_bandwidth_gbps": 0.25,
-      "avg_xgmi_bandwidth_gbps": 0.81,
+      "avg_hsl_bandwidth_gbps": 0.81,
       "avg_ll_bandwidth_gbps": 1.0,
       "avg_latency_us": 237186.86
     },
@@ -107,7 +107,7 @@
       "warp_per_block": 8,
       "bandwidth_gbps": 1.0,
       "avg_rdma_bandwidth_gbps": 0.25,
-      "avg_xgmi_bandwidth_gbps": 0.81,
+      "avg_hsl_bandwidth_gbps": 0.81,
       "avg_ll_bandwidth_gbps": 1.0,
       "avg_latency_us": 470045.75
     }

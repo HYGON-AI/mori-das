@@ -24,7 +24,7 @@ Each row is one rule: the launch geometry for one shape, phase and token
 ceiling.
 
 ```csv
-num_experts,topk,phase,dtype,hidden_dim,num_tokens,block_num,rdma_block_num,warp_per_block,active_qps,combine_load_first,avg_latency_us,bandwidth_gbps,avg_rdma_bandwidth_gbps,avg_xgmi_bandwidth_gbps,avg_ll_bandwidth_gbps,bandwidth_metric
+num_experts,topk,phase,dtype,hidden_dim,num_tokens,block_num,rdma_block_num,warp_per_block,active_qps,combine_load_first,avg_latency_us,bandwidth_gbps,avg_rdma_bandwidth_gbps,avg_hsl_bandwidth_gbps,avg_ll_bandwidth_gbps,bandwidth_metric
 256,8,dispatch,bf16,7168,4,64,42,4,2,,75.12,1.52,1.52,5.1,5.63,grand_mean
 256,8,combine,bf16,7168,4,16,10,4,1,1,84.85,1.35,1.35,4.5,4.97,grand_mean
 ```
@@ -326,7 +326,7 @@ What `--cmd tuning` does on its own:
 - Bandwidths are grand means of per-rank, per-round `bytes / time`. They are
   not `bytes / mean latency`.
 - `bandwidth_gbps` means a different thing in each family:
-  - intra-node rows: XGMI;
+  - intra-node rows: HSL;
   - `InterNodeV2`: RDMA;
   - `InterNodeV2LL`: the LL metric.
 - So these metrics are not comparable between families.

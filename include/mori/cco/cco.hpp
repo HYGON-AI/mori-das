@@ -35,6 +35,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "mori/build_config.hpp"
+
 // HIP/host compatibility shim — keeps this header self-contained (no
 // <hip/hip_runtime.h>). Device/kernel TUs use clang AMDGCN builtins directly;
 // __device__/__host__ are #ifndef-guarded attribute macros so the header
@@ -78,13 +80,20 @@ struct RdmaEndpointDevice;  // ccoIbgdaContext::endpoints (pointer)
 // Opaque HIP typedef, replicated so ccoComm can name it without the ROCm header.
 struct ihipMemGenericAllocationHandle;
 typedef struct ihipMemGenericAllocationHandle* hipMemGenericAllocationHandle_t;
-// Fabric handle — 64-byte opaque token for cross-process sharing.
-// Intentionally a separate type from hipMemFabricHandle_compat_t (hip_compat.hpp)
+// Fabric handle — opaque token for cross-process sharing.
+// Intentionally a separate type from hipMemCcoFabricHandle_compat_t (hip_compat.hpp)
 // so this header stays self-contained; the two are layout-compatible and
 // cco_init.cpp reinterpret_casts between them.
+#if MORI_USE_DTK
+struct alignas(uint32_t) ccoFabricHandle_t {
+  uint32_t handle[64];
+};
+static_assert(sizeof(ccoFabricHandle_t) == 256, "DTK fabric handle must be 256 bytes");
+#else
 struct ccoFabricHandle_t {
   unsigned char data[64];
 };
+#endif
 
 #ifndef BUILD_CCO_SDMA
 #define BUILD_CCO_SDMA 0
@@ -112,7 +121,20 @@ struct ccoSdmaQueueDeviceHandle;  // ccoSdmaContext / ccoComm member (pointer)
 namespace impl {
 __device__ inline unsigned threadIdxX() { return __builtin_amdgcn_workitem_id_x(); }
 __device__ inline unsigned blockDimX() { return __builtin_amdgcn_workgroup_size_x(); }
-__device__ inline int warpSize() { return __builtin_amdgcn_wavefrontsize(); }
+__device__ inline int warpSize() {
+#if MORI_USE_DTK && !__has_builtin(__builtin_amdgcn_wavefrontsize)
+  return __AMDGCN_WAVEFRONT_SIZE;
+#else
+  return __builtin_amdgcn_wavefrontsize();
+#endif
+}
+
+#if MORI_USE_DTK && !__has_builtin(__builtin_readsteadycounter)
+extern "C" __device__ unsigned long long __ockl_steadyctr_u64();
+__device__ inline uint64_t steadyCounter() { return __ockl_steadyctr_u64(); }
+#else
+__device__ inline uint64_t steadyCounter() { return __builtin_readsteadycounter(); }
+#endif
 
 #define CCO_GLOBAL_SPACE __attribute__((address_space(1)))
 // Implicit cast to global memory space.
@@ -2449,12 +2471,12 @@ inline __device__ void ccoSdmaDrainQueue(ccoSdmaQueueDeviceHandle& handle) {
   }
   uint64_t seen =
       __hip_atomic_load(impl::global(handle.rptr), __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM);
-  uint64_t since = __builtin_readsteadycounter();
+  uint64_t since = impl::steadyCounter();
   while (seen < target) {
     __builtin_amdgcn_s_sleep(1);
     const uint64_t r =
         __hip_atomic_load(impl::global(handle.rptr), __ATOMIC_RELAXED, __HIP_MEMORY_SCOPE_SYSTEM);
-    const uint64_t now = __builtin_readsteadycounter();
+    const uint64_t now = impl::steadyCounter();
     if (r != seen) {
       seen = r;
       since = now;

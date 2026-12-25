@@ -660,7 +660,7 @@ def _phase_stats(column):
     return column.min().item(), column.max().item(), column.mean(dim=1).mean().item()
 
 
-def _print_phase_table(title, rdma, xgmi, ll, latency):
+def _print_phase_table(title, rdma, hsl, ll, latency):
     from prettytable import PrettyTable
 
     table = PrettyTable()
@@ -668,7 +668,7 @@ def _print_phase_table(title, rdma, xgmi, ll, latency):
     table.field_names = [
         "Metrics",
         "RDMA Bandwidth (GB/s)",
-        "XGMI Bandwidth (GB/s)",
+        "HSL Bandwidth (GB/s)",
         "LL Bandwidth (GB/s)",
         "Latency (us)",
     ]
@@ -684,21 +684,21 @@ def _print_phase_table(title, rdma, xgmi, ll, latency):
             [
                 "Best",
                 rounded(rdma[1]),
-                rounded(xgmi[1]),
+                rounded(hsl[1]),
                 rounded(ll[1]),
                 rounded(latency[0]),
             ],
             [
                 "Worst",
                 rounded(rdma[0]),
-                rounded(xgmi[0]),
+                rounded(hsl[0]),
                 rounded(ll[0]),
                 rounded(latency[1]),
             ],
             [
                 "Average",
                 rounded(rdma[2]),
-                rounded(xgmi[2]),
+                rounded(hsl[2]),
                 rounded(ll[2]),
                 rounded(latency[2]),
             ],
@@ -727,7 +727,7 @@ def _report_tables(
     dispatch_rdma_bytes = rdma_tokens * dispatch_token_bytes
     combine_rdma_bytes = rdma_tokens * combine_token_bytes
     # LL packs a fixed slot per (token, expert) rather than only what routed, so
-    # its wire bytes exceed the payload by this factor. v1 scales the XGMI
+    # its wire bytes exceed the payload by this factor. v1 scales the HSL
     # column by it to get the LL column.
     ll_scale = num_tokens * cfg.num_experts_per_token / (total_recv + 1)
 
@@ -807,7 +807,7 @@ def _report_tables(
 
     for (
         name,
-        (rdma_column, xgmi_column, latency_column),
+        (rdma_column, hsl_column, latency_column),
         phase_dtype,
         phase_geometry,
         token_bytes,
@@ -815,15 +815,15 @@ def _report_tables(
         ("Dispatch", (0, 1, 2), cfg.dispatch_dtype, geometry[0], dispatch_token_bytes),
         ("Combine", (3, 4, 5), cfg.combine_dtype, geometry[1], combine_token_bytes),
     ):
-        xgmi_stats = _phase_stats(gathered[:, :, xgmi_column])
+        hsl_stats = _phase_stats(gathered[:, :, hsl_column])
         _print_phase_table(
             f"{name} Performance ({str(phase_dtype).split('.')[-1]}) "
             f"block={phase_geometry[0]} warp={phase_geometry[2]} "
             f"rdma={phase_geometry[1]} qps={phase_geometry[3]} "
             f"~{num_tokens * token_bytes / (1024 ** 2):.1f} MB/rank",
             _phase_stats(gathered[:, :, rdma_column]),
-            xgmi_stats,
-            tuple(stat * ll_scale for stat in xgmi_stats),
+            hsl_stats,
+            tuple(stat * ll_scale for stat in hsl_stats),
             _phase_stats(gathered[:, :, latency_column]),
         )
 
@@ -1303,7 +1303,7 @@ def _summarize_metric_samples(
     ll_scale_rank0 = max_tokens * topk / (rows[0][0] + 1)
     metrics = {}
     for phase_index, phase in enumerate(("dispatch", "combine")):
-        latencies, rdma_bandwidths, xgmi_bandwidths = [], [], []
+        latencies, rdma_bandwidths, hsl_bandwidths = [], [], []
         for row in rows:
             recv_tokens, rdma_tokens = row[:2]
             width = row[2 + phase_index]
@@ -1313,15 +1313,15 @@ def _summarize_metric_samples(
                     latency = row[offset + phase_index]
                     latencies.append(latency)
                     rdma_bandwidths.append(rdma_tokens * width / (1000 * latency))
-                    xgmi_bandwidths.append(recv_tokens * width / (1000 * latency))
+                    hsl_bandwidths.append(recv_tokens * width / (1000 * latency))
         latency = math.fsum(latencies) / sample_count
         rdma = math.fsum(rdma_bandwidths) / sample_count
-        xgmi = math.fsum(xgmi_bandwidths) / sample_count
-        ll_bandwidth = xgmi * ll_scale_rank0
+        hsl = math.fsum(hsl_bandwidths) / sample_count
+        ll_bandwidth = hsl * ll_scale_rank0
         values = {
             "bandwidth_gbps": ll_bandwidth if ll else rdma,
             "avg_rdma_bandwidth_gbps": rdma,
-            "avg_xgmi_bandwidth_gbps": xgmi,
+            "avg_hsl_bandwidth_gbps": hsl,
             "avg_ll_bandwidth_gbps": ll_bandwidth,
             "avg_latency_us": latency,
         }
@@ -1337,7 +1337,7 @@ def _row_metrics(op, cfg, args, dist_handle, rng_data, convert, ll):
 
     Each rank computes bandwidth with its own payload and each retained round's
     latency, then all samples across passes, ranks, and rounds are averaged.
-    The headline is RDMA for v2 and LL for v2_ll. LL uses the global XGMI mean
+    The headline is RDMA for v2 and LL for v2_ll. LL uses the global HSL mean
     times rank 0's scale, exactly as v1's saved Average row does.
 
     One CPU all-gather follows all synchronized timing passes.
@@ -2152,10 +2152,10 @@ def _save_tuning_row(
 
     block_num, rdma_block_num, warp_per_block = geometry[:3]
     if kernel_family == "intra":
-        # One node has no RDMA leg and no LL scale; xGMI is the transport.
+        # One node has no RDMA leg and no LL scale; HSL is the transport.
         metrics = {
-            "bandwidth_gbps": metrics["avg_xgmi_bandwidth_gbps"],
-            "avg_xgmi_bandwidth_gbps": metrics["avg_xgmi_bandwidth_gbps"],
+            "bandwidth_gbps": metrics["avg_hsl_bandwidth_gbps"],
+            "avg_hsl_bandwidth_gbps": metrics["avg_hsl_bandwidth_gbps"],
             "avg_latency_us": metrics["avg_latency_us"],
             "bandwidth_metric": metrics["bandwidth_metric"],
         }

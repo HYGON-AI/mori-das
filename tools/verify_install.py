@@ -264,28 +264,29 @@ _XGMI_NETMON_MODULE = "mori/xgmi_netmon_entry.py"
 
 def _check_xgmi_netmon_in_wheel(name: str, infos: dict) -> None:
     """xgmi-netmon (BUILD_XGMI_NETMON, default ON): binary executable, entry module present."""
-    if _XGMI_NETMON_BIN not in infos:
-        print(
-            f"verify_install: {name} ships no xgmi-netmon (BUILD_XGMI_NETMON=OFF build)"
-        )
+    binary = "mori/bin/hsl-netmon" if "mori/bin/hsl-netmon" in infos else _XGMI_NETMON_BIN
+    if binary not in infos:
+        print(f"verify_install: {name} ships no link recorder")
         return
-    if not (infos[_XGMI_NETMON_BIN].external_attr >> 16) & 0o111:
-        _fail(f"{name}: {_XGMI_NETMON_BIN} is not executable")
+    if not (infos[binary].external_attr >> 16) & 0o111:
+        _fail(f"{name}: {binary} is not executable")
     if _XGMI_NETMON_MODULE not in infos:
-        _fail(f"{name} ships {_XGMI_NETMON_BIN} but not {_XGMI_NETMON_MODULE}")
-    print(f"verify_install: {name} carries xgmi-netmon and its entry point")
+        _fail(f"{name} ships {binary} without its entry point")
+    print(f"verify_install: {name} carries {binary} and its entry point")
 
 
 def _check_xgmi_netmon_installed(pkg: str) -> None:
-    exe = os.path.join(pkg, "bin", "xgmi-netmon")
+    exe = os.path.join(pkg, "bin", "hsl-netmon")
     if not os.path.exists(exe):
-        print("verify_install: xgmi-netmon not installed (BUILD_XGMI_NETMON=OFF build)")
+        exe = os.path.join(pkg, "bin", "xgmi-netmon")
+    if not os.path.exists(exe):
+        print("verify_install: link recorder not installed")
         return
     if not os.access(exe, os.X_OK):
         _fail(f"{exe} is not executable")
     # `version` needs no GPU, privileges or ROCm.
     out = subprocess.run([exe, "version"], capture_output=True, text=True, timeout=30)
-    if out.returncode != 0 or not out.stdout.startswith("xgmi-netmon"):
+    if out.returncode != 0 or not out.stdout.startswith(os.path.basename(exe)):
         _fail(f"{exe} version failed: {out.stderr.strip() or out.stdout.strip()}")
     import mori.xgmi_netmon_entry  # noqa: F401
 

@@ -58,7 +58,7 @@ def _hip():
             except OSError:
                 continue
         if _hip_lib is None:
-            raise RuntimeError("Could not load libamdhip64.so for fabric validation")
+            raise RuntimeError("Could not load HIP runtime for fabric validation")
         _hip_lib.hipMemcpy.argtypes = [
             ctypes.c_void_p,
             ctypes.c_void_p,
@@ -93,14 +93,18 @@ def hip_read(ptr: int, nbytes: int, device: int) -> bytes:
     return bytes(buf)
 
 
+_sdk = os.environ.get("ROCM_PATH") or os.environ.get("HIP_PATH") or "/opt/dtk"
+_LINK = "hsl" if os.path.isfile(os.path.join(_sdk, ".dtk_version")) else "xgmi"
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Benchmark MORI-IO")
     parser.add_argument(
         "--backend",
-        type=str,
-        choices=["rdma", "xgmi", "fabric"],
+        type=lambda value: _LINK if value in ("hsl", "xgmi") else value,
+        choices=["rdma", _LINK, "fabric"],
         default="rdma",
-        help="Backend type: 'rdma' for cross-node RDMA, 'xgmi' for intra-node GPU-to-GPU, "
+        help=f"Backend type: 'rdma' for cross-node RDMA, '{_LINK}' for intra-node GPU-to-GPU, "
         "'fabric' for cross-node scale-up UALink super-node (same vPOD) (default: rdma)",
     )
     parser.add_argument(
@@ -112,30 +116,31 @@ def parse_args():
         "--src-gpu",
         type=int,
         default=0,
-        help="Source GPU device ID for XGMI mode (default: 0)",
+        help=f"Source GPU device ID for {_LINK.upper()} mode (default: 0)",
     )
     parser.add_argument(
         "--dst-gpu",
         type=int,
         default=1,
-        help="Destination GPU device ID for XGMI mode (default: 1)",
+        help=f"Destination GPU device ID for {_LINK.upper()} mode (default: 1)",
     )
     parser.add_argument(
         "--num-streams",
         type=int,
         default=64,
-        help="Number of HIP streams per device for XGMI mode (default: 64)",
+        help=f"Number of HIP streams per device for {_LINK.upper()} mode (default: 64)",
     )
     parser.add_argument(
         "--num-events",
         type=int,
         default=64,
-        help="Number of HIP events per device for XGMI mode (default: 64)",
+        help=f"Number of HIP events per device for {_LINK.upper()} mode (default: 64)",
     )
     parser.add_argument(
-        "--xgmi-multiprocess",
+        f"--{_LINK}-multiprocess",
+        dest="xgmi_multiprocess",
         action="store_true",
-        help="Enable multi-process mode for XGMI backend to test cross-process GPU communication (default: False)",
+        help=f"Enable multi-process mode for {_LINK.upper()} backend to test cross-process GPU communication (default: False)",
     )
     parser.add_argument(
         "--op-type",
@@ -318,7 +323,17 @@ def parse_args():
         help="Log level options: 'trace', 'debug', 'info', 'warning', 'error', 'critical'",
     )
 
+    # Keep the alternate spelling out of the platform-specific help.
+    alias = "xgmi" if _LINK == "hsl" else "hsl"
+    parser.add_argument(
+        f"--{alias}-multiprocess",
+        dest="xgmi_multiprocess",
+        action="store_true",
+        help=argparse.SUPPRESS,
+    )
     args = parser.parse_args()
+    if args.backend == "hsl":
+        args.backend = "xgmi"
     return args
 
 
@@ -541,11 +556,11 @@ class MoriIoBenchmark:
 
     def print_config(self):
         print("MORI-IO Benchmark Configurations:")
-        print(f"  backend: {self.backend_type.upper()}")
+        print(f"  backend: {(_LINK if self.backend_type == 'xgmi' else self.backend_type).upper()}")
         print(f"  op_type: {self.op_type}")
 
         if self.backend_type == "xgmi":
-            print(f"  xgmi_multiprocess: {self.xgmi_multiprocess}")
+            print(f"  {_LINK}_multiprocess: {self.xgmi_multiprocess}")
             print(f"  src_gpu: {self.src_gpu}")
             print(f"  dst_gpu: {self.dst_gpu}")
             print(f"  num_streams: {self.num_streams}")
@@ -840,9 +855,9 @@ class MoriIoBenchmark:
         config = IOEngineConfig(host="", port=0)
 
         if self.xgmi_multiprocess:
-            engine_key = f"xgmi-{self.role.name}-{self.role_rank}"
+            engine_key = f"{_LINK}-{self.role.name}-{self.role_rank}"
         else:
-            engine_key = "xgmi-benchmark"
+            engine_key = f"{_LINK}-benchmark"
 
         self.engine = IOEngine(key=engine_key, config=config)
 
@@ -1079,9 +1094,9 @@ class MoriIoBenchmark:
     def _get_table_title(self):
         if self.backend_type == "xgmi":
             if self.xgmi_multiprocess:
-                return f"XGMI Multiprocess Benchmark: Rank {self.role_rank} ({self.role.name})"
+                return f"{_LINK.upper()} Multiprocess Benchmark: Rank {self.role_rank} ({self.role.name})"
             else:
-                return f"XGMI Benchmark: GPU{self.src_gpu} -> GPU{self.dst_gpu}"
+                return f"{_LINK.upper()} Benchmark: GPU{self.src_gpu} -> GPU{self.dst_gpu}"
         elif self.backend_type == "fabric":
             return f"FABRIC Benchmark: Initiator Rank {self.role_rank}"
         else:
@@ -1395,7 +1410,7 @@ def benchmark_xgmi(args):
         num_node = int(os.environ.get("WORLD_SIZE", "2"))
         if num_node != 2:
             raise ValueError(
-                f"XGMI multi-process mode requires WORLD_SIZE=2, got {num_node}"
+                f"{_LINK.upper()} multi-process mode requires WORLD_SIZE=2, got {num_node}"
             )
 
         node_rank = int(os.environ.get("RANK", "0"))

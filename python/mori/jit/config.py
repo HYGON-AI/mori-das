@@ -29,21 +29,22 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-_SUPPORTED_ARCHS = ["gfx942", "gfx950", "gfx1250", "gfx1250-strict"]
+_DTK_SUPPORTED_ARCHS = ["gfx936", "gfx938"]
+_AMD_SUPPORTED_ARCHS = ["gfx942", "gfx950", "gfx1250", "gfx1250-strict"]
 
 # Whole target names only: "gfx1250" is a substring of "gfx1250-strict".
 _ARCH_TOKEN = re.compile(r"gfx[0-9a-f]+(?:-strict)?")
 
 
-def _match_archs(text: str) -> list[str]:
-    """The supported archs named in `text`, in _SUPPORTED_ARCHS order."""
+def _match_archs(text: str, supported=_AMD_SUPPORTED_ARCHS) -> list[str]:
+    """The supported archs named in `text`, in the selected SDK order."""
     tokens = set(_ARCH_TOKEN.findall(text))
-    return [arch for arch in _SUPPORTED_ARCHS if arch in tokens]
+    return [arch for arch in supported if arch in tokens]
 
 
-def _match_arch(text: str) -> str | None:
-    """The first supported arch named in `text`, in _SUPPORTED_ARCHS order."""
-    return next(iter(_match_archs(text)), None)
+def _match_arch(text: str, supported=_AMD_SUPPORTED_ARCHS) -> str | None:
+    """The first supported arch named in `text`, in the selected SDK order."""
+    return next(iter(_match_archs(text, supported)), None)
 
 
 @dataclass(frozen=True)
@@ -53,9 +54,42 @@ class BuildConfig:
     hipcc: str
     llvm_link: str
     opt: str
+    use_dtk: bool = False
 
 
 _cached_config: BuildConfig | None = None
+_cached_rocm_path: str | None = None
+
+
+def _sdk_detector_path() -> Path:
+    here = Path(__file__).resolve().parent
+    source_helper = here.parents[2] / "tools" / "detect_hip_sdk.sh"
+    if source_helper.is_file():
+        return source_helper
+    packaged_helper = here.parent / "_jit-sources" / "tools" / "detect_hip_sdk.sh"
+    if packaged_helper.is_file():
+        return packaged_helper
+    raise FileNotFoundError("Mori HIP SDK detector is missing")
+
+
+def detect_hip_sdk_kind(rocm_path: str) -> str:
+    """Classify the selected HIP SDK using the shared build-time detector."""
+    helper = _sdk_detector_path()
+    try:
+        return subprocess.check_output(
+            ["bash", str(helper), rocm_path],
+            text=True,
+            stderr=subprocess.PIPE,
+        ).strip()
+    except subprocess.CalledProcessError as exc:
+        detail = exc.stderr.strip() or f"detector exited with status {exc.returncode}"
+        raise RuntimeError(f"HIP SDK detection failed: {detail}") from exc
+
+
+def supported_archs(rocm_path: str) -> list[str]:
+    if detect_hip_sdk_kind(rocm_path) == "dtk":
+        return list(_DTK_SUPPORTED_ARCHS)
+    return list(_AMD_SUPPORTED_ARCHS)
 
 
 def enumerated_gpu_arch(rocm_path: str = "/opt/rocm") -> str | None:
@@ -69,14 +103,15 @@ def enumerated_gpu_arch(rocm_path: str = "/opt/rocm") -> str | None:
         )
     except subprocess.CalledProcessError:
         return None
+    supported = supported_archs(rocm_path)
     for line in out.strip().split("\n"):
         line = line.strip()
-        if line in _SUPPORTED_ARCHS:
+        if line in supported:
             return line
     return None
 
 
-def _rocminfo_gpu_arch() -> str | None:
+def _rocminfo_gpu_arch(supported=_AMD_SUPPORTED_ARCHS) -> str | None:
     """The first supported arch rocminfo reports."""
     try:
         out = subprocess.check_output(
@@ -85,7 +120,7 @@ def _rocminfo_gpu_arch() -> str | None:
     except (subprocess.CalledProcessError, FileNotFoundError):
         return None
     for line in out.split("\n"):
-        arch = _match_arch(line)
+        arch = _match_arch(line, supported)
         if arch:
             return arch
     return None
@@ -99,23 +134,24 @@ def detect_gpu_arch(rocm_path: str = "/opt/rocm") -> str:
     so a gfx1250 device gets gfx1250 or gfx1250-strict code as the runtime reports
     it. Raises RuntimeError if detection fails and nothing names an arch.
     """
-    listed = _match_archs(os.environ.get("MORI_GPU_ARCHS", ""))
+    supported = supported_archs(rocm_path)
+    listed = _match_archs(os.environ.get("MORI_GPU_ARCHS", ""), supported)
     if len(listed) == 1:
         return listed[0]
 
-    detected = enumerated_gpu_arch(rocm_path) or _rocminfo_gpu_arch()
+    detected = enumerated_gpu_arch(rocm_path) or _rocminfo_gpu_arch(supported)
     if detected:
         return detected
     if listed:
         return listed[0]
 
-    env_amdgpu = _match_arch(os.environ.get("AMDGPU_TARGETS", ""))
+    env_amdgpu = _match_arch(os.environ.get("AMDGPU_TARGETS", ""), supported)
     if env_amdgpu:
         return env_amdgpu
 
     raise RuntimeError(
         f"Cannot detect GPU architecture. "
-        f"Set MORI_GPU_ARCHS to one of {_SUPPORTED_ARCHS}"
+        f"Set MORI_GPU_ARCHS to one of {list(supported)}"
     )
 
 
@@ -133,12 +169,16 @@ def detect_wave_size() -> int:
         return 64
 
 
-def _find_tool(rocm_path: str, name: str) -> str:
+def _find_tool(rocm_path: str, name: str, *, use_dtk: bool = False) -> str:
     """Locate a ROCm LLVM tool, raising FileNotFoundError if missing."""
     candidates = [
         os.path.join(rocm_path, "lib", "llvm", "bin", name),
         os.path.join(rocm_path, "bin", name),
     ]
+    if use_dtk:
+        candidates.append(os.path.join(rocm_path, "llvm", "bin", name))
+        if name == "opt":
+            candidates.append(os.path.join(rocm_path, "llvm", "bin", "gcvm-opt"))
     for p in candidates:
         if os.path.isfile(p):
             return p
@@ -315,11 +355,14 @@ def is_debuginfo_enabled() -> bool:
 
 def detect_build_config() -> BuildConfig:
     """Auto-detect the full build config (cached after first call)."""
-    global _cached_config
-    if _cached_config is not None:
-        return _cached_config
+    global _cached_config, _cached_rocm_path
 
     rocm_path = os.environ.get("ROCM_PATH", "/opt/rocm")
+    resolved_rocm_path = os.path.realpath(rocm_path)
+    if _cached_config is not None and _cached_rocm_path == resolved_rocm_path:
+        return _cached_config
+
+    use_dtk = detect_hip_sdk_kind(rocm_path) == "dtk"
     arch = detect_gpu_arch(rocm_path)
     hipcc = os.path.join(rocm_path, "bin", "hipcc")
     if not os.path.isfile(hipcc):
@@ -329,9 +372,11 @@ def detect_build_config() -> BuildConfig:
         arch=arch,
         rocm_path=rocm_path,
         hipcc=hipcc,
-        llvm_link=_find_tool(rocm_path, "llvm-link"),
-        opt=_find_tool(rocm_path, "opt"),
+        llvm_link=_find_tool(rocm_path, "llvm-link", use_dtk=use_dtk),
+        opt=_find_tool(rocm_path, "opt", use_dtk=use_dtk),
+        use_dtk=use_dtk,
     )
+    _cached_rocm_path = resolved_rocm_path
     return _cached_config
 
 

@@ -89,5 +89,5 @@ echo "VictoriaMetrics: http://127.0.0.1:${vm_port}   Grafana: http://127.0.0.1:$
 if [ -n "${NETMON_VM_LISTEN:-}" ]; then
   echo "VictoriaMetrics also on http://${NETMON_VM_LISTEN}:${vm_port} (no authentication: allow only the pushing nodes)"
 fi
-echo "push:    ainic-netmon record ... --push http://127.0.0.1:${vm_port}   (xgmi-netmon: the same URL)"
+echo "push:    ainic-netmon record ... --push http://127.0.0.1:${vm_port}   (the link recorder uses the same URL)"
 echo "import:  ainic-netmon-import RUN_DIR... --url http://127.0.0.1:${vm_port} --grafana http://127.0.0.1:${grafana_port}"
